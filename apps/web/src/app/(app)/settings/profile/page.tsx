@@ -2,17 +2,22 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, KeyRound, MailWarning, Save, UserRound } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { BadgeCheck, Bell, KeyRound, MailWarning, Save, UserRound } from 'lucide-react';
+import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
 
 import {
   changePasswordSchema,
+  isValidTimezone,
   nameSchema,
+  NOTIFICATION_EVENT_LABELS,
+  NOTIFICATION_EVENTS,
   phoneSchema,
   timezoneSchema,
   urlSchema,
+  type ChannelPreference,
+  type NotificationEvent,
   type UpdateProfileRequest,
   type UserDetail,
 } from '@talentflow/types';
@@ -29,6 +34,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
+import { TimezonePicker } from '@/components/settings/timezone-picker';
 import { api } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { queryKeys } from '@/lib/query-keys';
@@ -44,7 +51,7 @@ const profileFormSchema = z.object({
   title: z.string().trim().max(80),
   phone: z.union([z.literal(''), phoneSchema]),
   avatarUrl: z.union([z.literal(''), urlSchema]),
-  timezone: timezoneSchema,
+  timezone: timezoneSchema.refine(isValidTimezone, 'Choose a valid timezone'),
   locale: z.string().trim().max(10),
 });
 
@@ -296,7 +303,21 @@ export default function ProfileSettingsPage() {
                   htmlFor="pf-timezone"
                   error={profileForm.formState.errors.timezone?.message}
                 >
-                  <Input id="pf-timezone" {...profileForm.register('timezone')} />
+                  <Controller
+                    control={profileForm.control}
+                    name="timezone"
+                    render={({ field }) => (
+                      <TimezonePicker
+                        id="pf-timezone"
+                        value={field.value}
+                        onChange={(zone) => field.onChange(zone)}
+                        disabled={saveProfile.isPending}
+                      />
+                    )}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    My Day, task reminders and email times use this zone.
+                  </p>
                 </Field>
                 <Field label="Locale" htmlFor="pf-locale">
                   <Input id="pf-locale" placeholder="en-US" {...profileForm.register('locale')} />
@@ -318,6 +339,8 @@ export default function ProfileSettingsPage() {
           </form>
         </CardContent>
       </Card>
+
+      <NotificationPreferencesCard />
 
       <Card>
         <CardHeader>
@@ -398,6 +421,75 @@ export default function ProfileSettingsPage() {
         </p>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * One row per event, one switch per channel. Each toggle saves on its own — the
+ * API merges per event, so sending a single channel never resets the rest.
+ */
+function NotificationPreferencesCard() {
+  const { user, refetch } = useSession();
+
+  const save = useMutation({
+    mutationFn: (change: { event: NotificationEvent; channel: keyof ChannelPreference; on: boolean }) =>
+      api.patch<UserDetail>('/users/me', {
+        notificationPreferences: { [change.event]: { [change.channel]: change.on } },
+      } satisfies UpdateProfileRequest),
+    onSuccess: async () => {
+      await refetch();
+    },
+    onError: (error: unknown) =>
+      toast.error(error instanceof Error ? error.message : 'Could not save that preference'),
+  });
+
+  if (!user) return null;
+  const preferences = user.notificationPreferences;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Bell className="size-4 text-muted-foreground" aria-hidden="true" />
+          Notifications
+        </CardTitle>
+        <CardDescription>Choose where each kind of update reaches you.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-muted-foreground">
+              <th className="pb-2 font-medium">Event</th>
+              <th className="w-20 pb-2 text-center font-medium">In-app</th>
+              <th className="w-20 pb-2 text-center font-medium">Email</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {NOTIFICATION_EVENTS.map((event) => {
+              const { label, description } = NOTIFICATION_EVENT_LABELS[event];
+              return (
+                <tr key={event}>
+                  <td className="py-2.5 pr-4">
+                    <p className="font-medium">{label}</p>
+                    <p className="text-xs text-muted-foreground">{description}</p>
+                  </td>
+                  {(['inApp', 'email'] as const).map((channel) => (
+                    <td key={channel} className="text-center">
+                      <Switch
+                        aria-label={`${label}: ${channel === 'inApp' ? 'in-app' : 'email'}`}
+                        checked={preferences[event][channel]}
+                        disabled={save.isPending}
+                        onCheckedChange={(on) => save.mutate({ event, channel, on })}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </CardContent>
+    </Card>
   );
 }
 

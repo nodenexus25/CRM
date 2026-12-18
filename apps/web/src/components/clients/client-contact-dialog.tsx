@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TimezonePicker } from '@/components/settings/timezone-picker';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api-client';
@@ -44,6 +45,7 @@ const contactFormSchema = z.object({
   phone: z.union([phoneSchema, z.literal('')]),
   title: z.string().trim().max(120),
   department: z.string().trim().max(120),
+  timezone: z.string(),
   isPrimary: z.boolean(),
   notes: z.string().trim().max(2000),
 });
@@ -57,6 +59,7 @@ const EMPTY_VALUES: ContactFormValues = {
   phone: '',
   title: '',
   department: '',
+  timezone: '',
   isPrimary: false,
   notes: '',
 };
@@ -69,6 +72,7 @@ function defaultsFromContact(contact: ClientContactItem): ContactFormValues {
     phone: contact.phone ?? '',
     title: contact.title ?? '',
     department: contact.department ?? '',
+    timezone: contact.timezone ?? '',
     isPrimary: contact.isPrimary,
     notes: contact.notes ?? '',
   };
@@ -105,6 +109,7 @@ export function ClientContactDialog({ clientId, contact, trigger }: ClientContac
         phone: values.phone || null,
         title: values.title || null,
         department: values.department || null,
+        timezone: values.timezone || null,
         isPrimary: values.isPrimary,
         notes: values.notes || null,
       };
@@ -181,6 +186,16 @@ export function ClientContactDialog({ clientId, contact, trigger }: ClientContac
                 {form.formState.errors.phone ? (
                   <p className="text-xs text-destructive">{form.formState.errors.phone.message}</p>
                 ) : null}
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="contact-timezone">Timezone</Label>
+                <TimezonePicker
+                  id="contact-timezone"
+                  value={form.watch('timezone')}
+                  onChange={(zone) => form.setValue('timezone', zone, { shouldDirty: true })}
+                  suggestBrowser={false}
+                  emptyLabel="Infer from the client's country"
+                />
               </div>
             </div>
 

@@ -18,6 +18,7 @@ import {
   visibilitySchema,
   workAuthorizationSchema,
 } from './enums';
+import { ianaTimezoneSchema } from './time';
 
 export const candidateStatusSchema = z.enum([
   'ACTIVE',
@@ -116,6 +117,8 @@ export const createCandidateSchema = z.object({
   locationCity: z.string().trim().max(120).nullable().optional(),
   locationState: z.string().trim().max(120).nullable().optional(),
   locationCountry: z.string().trim().max(120).nullable().optional(),
+  /** IANA zone for dates in emails to this candidate; null = infer from the country. */
+  timezone: ianaTimezoneSchema.nullable().optional(),
   willingToRelocate: z.boolean().default(false),
 
   totalExperienceMonths: z.coerce.number().int().min(0).max(840).nullable().optional(),
@@ -304,6 +307,7 @@ export interface CandidateDetail extends CandidateListItem {
   locationCity: string | null;
   locationState: string | null;
   locationCountry: string | null;
+  timezone: string | null;
   willingToRelocate: boolean;
   relevantExperienceMonths: number | null;
   workAuthorization: z.infer<typeof workAuthorizationSchema>;

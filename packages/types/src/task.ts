@@ -150,10 +150,14 @@ export interface MyDayInterview {
  * what is due today and who the user is interviewing today.
  */
 export interface MyDay {
-  /** Midnight UTC of the day the payload was built for. */
+  /** Midnight, in `timezone`, of the day the payload was built for (as an ISO instant). */
   date: string;
+  /** The caller's IANA timezone that "today" was evaluated in. */
+  timezone: string;
   tasks: TaskListItem[];
   overdueTasks: TaskListItem[];
+  /** Due after today but before the end of the current week. */
+  dueLaterThisWeek: TaskListItem[];
   interviews: MyDayInterview[];
   stats: TaskStats;
 }

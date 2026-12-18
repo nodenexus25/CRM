@@ -34,7 +34,8 @@ test('provisions a workspace from signup, then signs out', async ({ page }) => {
   await page.getByRole('button', { name: 'Create workspace' }).click();
 
   // --- Workspace shell -----------------------------------------------------
-  await expect(page).toHaveURL(/\/dashboard/);
+  // Post-auth navigation can still include a route compile under `next dev`.
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 45_000 });
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   // The account menu only renders once the session resolves for this tenant.
   const accountMenu = page.getByRole('button', { name: /Account menu for/ });
@@ -57,7 +58,8 @@ test('signs the seeded demo administrator in', async ({ page }) => {
   await page.locator('#password').fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
 
-  await expect(page).toHaveURL(/\/dashboard/);
+  // Post-auth navigation can still include a route compile under `next dev`.
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 45_000 });
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Account menu for/ })).toBeVisible();
 });

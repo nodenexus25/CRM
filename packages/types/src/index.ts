@@ -30,3 +30,4 @@ export * from './email';
 export * from './bulk';
 export * from './import';
 export * from './resume';
+export * from './time';

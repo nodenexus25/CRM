@@ -9,6 +9,7 @@ export const QUEUE_NAMES = {
   resumeParse: 'resume-parse',
   import: 'import',
   bulk: 'bulk',
+  taskReminder: 'task-reminder',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -56,6 +57,16 @@ export interface ImportJobPayload {
   /** The operator who started the run; `null` for system-initiated runs. */
   userId: string | null;
 }
+
+/**
+ * A task reminder, delayed until `reminderAt`. The job id encodes the epoch
+ * (`reminder-{taskId}-{epoch}`) so moving a reminder schedules a *new* job and
+ * the stale one, if its removal ever failed, no longer matches the row and is
+ * dropped by the worker. The `sweep` job carries no data.
+ */
+export type TaskReminderJob =
+  | { kind: 'deliver'; tenantId: string; taskId: string; reminderAt: string }
+  | { kind: 'sweep' };
 
 /** Enqueued when a `BulkOperation` is created so the worker can apply it. */
 export interface BulkOperationJob {

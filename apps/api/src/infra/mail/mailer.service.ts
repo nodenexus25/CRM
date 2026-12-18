@@ -10,7 +10,13 @@ import { ServiceUnavailableError } from '@/common/errors/domain-errors';
 import type { AppConfig } from '@/config/configuration';
 
 /** Templates shipped in `src/infra/mail/templates`. */
-export type MailTemplate = 'verify-email' | 'reset-password' | 'invite' | 'welcome' | 'password-changed';
+export type MailTemplate =
+  | 'verify-email'
+  | 'reset-password'
+  | 'invite'
+  | 'welcome'
+  | 'password-changed'
+  | 'task-reminder';
 
 export interface SendMailInput {
   to: string | string[];

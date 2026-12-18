@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { dateFormatSchema, emailSchema, idSchema, nameSchema, passwordSchema, slugSchema, currencySchema, timezoneSchema } from './common';
 import { roleKeySchema, userStatusSchema } from './enums';
+import type { NotificationPreferences } from './user';
 
 // ---------------------------------------------------------------------------
 // Signup — self-serve creates a brand new tenant plus its first admin user
@@ -152,6 +153,7 @@ export interface SessionUser {
   isSuperAdmin: boolean;
   timezone: string;
   locale: string;
+  notificationPreferences: NotificationPreferences;
   roles: SessionRole[];
   permissions: string[];
   lastLoginAt: string | null;
@@ -167,6 +169,8 @@ export interface SessionTenant {
   timezone: string;
   currency: string;
   dateFormat: z.infer<typeof dateFormatSchema>;
+  /** Default for "hide contact details" when submitting a candidate. */
+  hideCandidateContactOnSubmission: boolean;
   status: string;
   trialEndsAt: string | null;
   planCode: string | null;

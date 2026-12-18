@@ -18,6 +18,7 @@ import { PrismaModule } from '@/infra/prisma/prisma.module';
 import { QueueModule } from '@/infra/queue/queue.module';
 import { RedisModule } from '@/infra/redis/redis.module';
 import { ThrottlerRedisStorage } from '@/infra/redis/throttler-redis.storage';
+import { PdfModule } from '@/infra/pdf/pdf.module';
 import { StorageModule } from '@/infra/storage/storage.module';
 import { ActivitiesModule } from '@/modules/activities/activities.module';
 import { ApplicationsModule } from '@/modules/applications/applications.module';
@@ -78,6 +79,7 @@ import { UsersModule } from '@/modules/users/users.module';
     QueueModule,
     MailModule,
     StorageModule,
+    PdfModule,
     AuditModule,
 
     // Feature modules.

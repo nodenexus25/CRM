@@ -67,6 +67,13 @@ function parseAddressList(value: string | undefined): string[] {
     .filter((entry) => entry.length > 0);
 }
 
+/** The parsed addresses that would pass the API's email check (at most 50). */
+function validAddresses(value: string | undefined): string[] {
+  return parseAddressList(value)
+    .filter((entry) => emailSchema.safeParse(entry).success)
+    .slice(0, 50);
+}
+
 const composerSchema = z
   .object({
     templateId: z.string().trim().optional(),
@@ -192,9 +199,9 @@ export function ComposeEmailDialog({
     defaultValues: EMPTY_VALUES,
   });
 
-  const [templateId, subject, body] = useWatch({
+  const [templateId, subject, body, toField] = useWatch({
     control: form.control,
-    name: ['templateId', 'subject', 'body'],
+    name: ['templateId', 'subject', 'body', 'to'],
   });
 
   const templates = useQuery({
@@ -241,11 +248,13 @@ export function ComposeEmailDialog({
         entityId,
         ...(candidateId ? { candidateId } : {}),
         ...(jobId ? { jobId } : {}),
+        // Only well-formed addresses: the preview renders dates on the addressee's clock.
+        ...(validAddresses(toField).length > 0 ? { to: validAddresses(toField) } : {}),
       });
     }, PREVIEW_DEBOUNCE_MS);
 
     return () => clearTimeout(handle);
-  }, [open, templateId, subject, body, entityType, entityId, candidateId, jobId]);
+  }, [open, templateId, subject, body, toField, entityType, entityId, candidateId, jobId]);
 
   const preview = useQuery({
     queryKey: ['email-preview', previewInput] as const,

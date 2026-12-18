@@ -355,6 +355,7 @@ export class ClientsService {
           phone: input.phone ?? null,
           title: input.title ?? null,
           department: input.department ?? null,
+          timezone: input.timezone ?? null,
           isPrimary,
           notes: input.notes ?? null,
           createdById: userId,
@@ -384,6 +385,7 @@ export class ClientsService {
     if (input.phone !== undefined) data.phone = input.phone ?? null;
     if (input.title !== undefined) data.title = input.title ?? null;
     if (input.department !== undefined) data.department = input.department ?? null;
+    if (input.timezone !== undefined) data.timezone = input.timezone ?? null;
     if (input.isPrimary !== undefined) data.isPrimary = input.isPrimary;
     if (input.notes !== undefined) data.notes = input.notes ?? null;
 
@@ -596,6 +598,7 @@ function toContactItem(contact: ClientContactRow): ClientContactItem {
     phone: contact.phone,
     title: contact.title,
     department: contact.department,
+    timezone: contact.timezone,
     isPrimary: contact.isPrimary,
     notes: contact.notes,
     createdAt: contact.createdAt.toISOString(),

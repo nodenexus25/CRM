@@ -4,7 +4,10 @@ import {
   buildPaginationMeta,
   emailTemplateCategorySchema,
   extractMergeFields,
+  formatZonedDate,
+  formatZonedDateTime,
   isMergeField,
+  isValidTimezone,
   toSkipTake,
   type CreateEmailTemplateRequest,
   type EmailMessageItem,
@@ -32,6 +35,7 @@ import {
   renderMergeText,
   type MergeContext,
 } from './merge-renderer';
+import { interviewTimes, partyZone, recipientZone, type ZonedParty } from './email-timezones';
 
 const EMAIL_MESSAGE_INCLUDE = {
   template: { select: { id: true, name: true, key: true } },
@@ -49,6 +53,8 @@ interface MergeResolutionInput {
   candidateId?: string | null;
   jobId?: string | null;
   mergeData?: Record<string, string>;
+  /** Addressees; the first one matching a linked party picks the date zone. */
+  to?: string[];
 }
 
 /** Fields shared by preview and send that supply the copy to render. */
@@ -458,6 +464,8 @@ export class EmailService {
             headline: true,
             currentTitle: true,
             locationCity: true,
+            locationCountry: true,
+            timezone: true,
           },
         })
       : null;
@@ -473,7 +481,7 @@ export class EmailService {
     const contact = contactId
       ? await this.prisma.client.clientContact.findFirst({
           where: { id: contactId, deletedAt: null },
-          select: { firstName: true, lastName: true, email: true, clientId: true },
+          select: { firstName: true, lastName: true, email: true, clientId: true, timezone: true },
         })
       : null;
 
@@ -488,7 +496,7 @@ export class EmailService {
       clientId
         ? this.prisma.client.client.findFirst({
             where: { id: clientId, deletedAt: null },
-            select: { name: true, industry: true },
+            select: { name: true, industry: true, country: true },
           })
         : Promise.resolve(null),
       userId
@@ -498,9 +506,26 @@ export class EmailService {
           })
         : Promise.resolve(null),
       tenantId
-        ? this.prisma.client.tenant.findFirst({ where: { id: tenantId }, select: { name: true } })
+        ? this.prisma.client.tenant.findFirst({ where: { id: tenantId }, select: { name: true, settings: true } })
         : Promise.resolve(null),
     ]);
+
+    // Dates are written on the recipient's clock, never the server's.
+    const configuredZone = (tenant?.settings as { timezone?: unknown } | null)?.timezone;
+    const tenantZone =
+      typeof configuredZone === 'string' && isValidTimezone(configuredZone) ? configuredZone : 'UTC';
+    const candidateParty: ZonedParty | null = candidate
+      ? { email: candidate.email, timezone: candidate.timezone, country: candidate.locationCountry }
+      : null;
+    const contactParty: ZonedParty | null = contact
+      ? { email: contact.email, timezone: contact.timezone, country: client?.country ?? null }
+      : null;
+    const zone = recipientZone({
+      to: request.to,
+      candidate: candidateParty,
+      contact: contactParty,
+      tenantZone,
+    });
 
     const context: MergeContext = {};
 
@@ -534,7 +559,16 @@ export class EmailService {
     }
 
     if (interview) {
-      put(context, 'interview.scheduledStart', formatDateTime(interview.scheduledStart));
+      put(context, 'interview.scheduledStart', formatZonedDateTime(interview.scheduledStart, zone));
+      put(
+        context,
+        'interview.times',
+        interviewTimes(
+          interview.scheduledStart,
+          partyZone(candidateParty, tenantZone),
+          partyZone(contactParty, tenantZone),
+        ),
+      );
       put(context, 'interview.meetingUrl', interview.meetingUrl);
     }
 
@@ -544,7 +578,7 @@ export class EmailService {
     }
 
     if (tenant) put(context, 'tenant.name', tenant.name);
-    context.today = formatDate(new Date());
+    context.today = formatZonedDate(new Date(), zone);
 
     // Client overrides win — `mergeData` carries the `interview.*` values the
     // server cannot infer, and lets the compose dialog tweak anything else.
@@ -756,20 +790,4 @@ function toArray<T>(value: T | T[] | undefined): T[] {
 
 function composeName(firstName: string, lastName: string): string {
   return `${firstName} ${lastName}`.trim();
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** `DD MMM YYYY`, e.g. `02 Nov 2026`. */
-function formatDate(date: Date): string {
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = MONTHS[date.getMonth()] ?? '';
-  return `${day} ${month} ${date.getFullYear()}`;
-}
-
-/** `DD MMM YYYY HH:mm`. */
-function formatDateTime(date: Date): string {
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${formatDate(date)} ${hours}:${minutes}`;
 }

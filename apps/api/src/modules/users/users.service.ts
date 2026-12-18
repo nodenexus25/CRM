@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client';
 
 import {
   buildPaginationMeta,
+  resolveNotificationPreferences,
   toSkipTake,
   type AdminResetPasswordRequest,
   type AssignRolesRequest,
@@ -229,6 +230,8 @@ export class UsersService {
         title: input.title ?? null,
         phone: input.phone || null,
         status: 'INVITED',
+        // New members start on the workspace clock; they can change it later.
+        timezone: await this.tenantTimezone(tenantId),
       },
     });
 
@@ -375,6 +378,16 @@ export class UsersService {
     return this.detail(userId, false);
   }
 
+  /** The workspace timezone, used as the default for newly invited users. */
+  private async tenantTimezone(tenantId: string): Promise<string> {
+    const tenant = await this.prisma.client.tenant.findUnique({
+      where: { id: tenantId },
+      select: { settings: true },
+    });
+    const zone = (tenant?.settings as { timezone?: unknown } | null)?.timezone;
+    return typeof zone === 'string' && zone ? zone : 'UTC';
+  }
+
   async updateOwnProfile(userId: string, input: UpdateProfileRequest): Promise<UserDetail> {
     const data: Prisma.UserUpdateInput = {};
     if (input.firstName !== undefined) data.firstName = input.firstName;
@@ -384,6 +397,20 @@ export class UsersService {
     if (input.avatarUrl !== undefined) data.avatarUrl = input.avatarUrl;
     if (input.timezone !== undefined) data.timezone = input.timezone;
     if (input.locale !== undefined) data.locale = input.locale;
+    if (input.notificationPreferences !== undefined) {
+      const current = await this.prisma.client.user.findFirst({
+        where: { id: userId },
+        select: { notificationPreferences: true },
+      });
+      // Merge per event so a client sending one toggle cannot wipe the rest.
+      const merged = resolveNotificationPreferences(current?.notificationPreferences);
+      for (const [event, value] of Object.entries(input.notificationPreferences)) {
+        if (!value) continue;
+        const key = event as keyof typeof merged;
+        merged[key] = { ...merged[key], ...value };
+      }
+      data.notificationPreferences = merged;
+    }
 
     await this.prisma.client.user.update({ where: { id: userId }, data });
 

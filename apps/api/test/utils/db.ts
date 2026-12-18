@@ -68,7 +68,20 @@ export async function truncateAll(): Promise<void> {
   if (tables.length === 0) return;
 
   const quoted = tables.map((table) => `"public"."${table}"`).join(', ');
-  await getSystemPrisma().$executeRawUnsafe(`TRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE`);
+  // The audit interceptor writes fire-and-forget after the response, so the
+  // previous test's audit row can still be in flight here. TRUNCATE's exclusive
+  // locks and that insert's FK lock on `users` can deadlock; Postgres aborts one
+  // side (40P01) and the documented remedy is to retry.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await getSystemPrisma().$executeRawUnsafe(`TRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE`);
+      return;
+    } catch (error) {
+      const deadlock = error instanceof Error && error.message.includes('40P01');
+      if (!deadlock || attempt >= 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100 * attempt));
+    }
+  }
 }
 
 let redisClient: Redis | undefined;

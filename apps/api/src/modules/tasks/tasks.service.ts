@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   buildPaginationMeta,
+  resolvePeriod,
   toSkipTake,
   type CreateTaskRequest,
   type EntityType,
@@ -16,7 +17,10 @@ import {
 import { AuditService } from '@/common/audit/audit.service';
 import { ForbiddenError, NotFoundError, ValidationError } from '@/common/errors/domain-errors';
 import { requestContext } from '@/common/request-context';
+import { resolveUserCalendar } from '@/common/utils/user-calendar';
 import { PrismaService } from '@/infra/prisma/prisma.service';
+
+import { TaskRemindersService } from './task-reminders.service';
 
 /**
  * The task rows the list mapper renders. `_count.subTasks` is what drives the
@@ -64,6 +68,7 @@ export class TasksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly reminders: TaskRemindersService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -103,16 +108,25 @@ export class TasksService {
     const caller = requestContext.userId;
     if (!caller) throw new ForbiddenError('My Day is only available to a signed-in user.');
 
-    // The window is a UTC day; `end` is exclusive so midnight is counted once.
-    const start = new Date();
-    start.setUTCHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setUTCDate(end.getUTCDate() + 1);
+    // "Today" is the caller's calendar day in their own timezone; the week end
+    // follows the workspace's week start. Both are half-open ranges.
+    const { timezone, weekStartsOn } = await resolveUserCalendar(this.prisma, requireTenant(), caller);
+    const { start, end } = resolvePeriod('today', { timezone });
+    const week = resolvePeriod('this_week', { timezone, weekStartsOn });
 
     const unfinished = { notIn: [...CLOSED_STATUSES] } satisfies Prisma.EnumTaskStatusFilter;
 
-    const [tasks, overdueTasks, interviewRows, open, inProgress, dueToday, overdue, completedToday] =
-      await Promise.all([
+    const [
+      tasks,
+      overdueTasks,
+      laterThisWeek,
+      interviewRows,
+      open,
+      inProgress,
+      dueToday,
+      overdue,
+      completedToday,
+    ] = await Promise.all([
         this.prisma.client.task.findMany({
           where: {
             deletedAt: null,
@@ -134,6 +148,19 @@ export class TasksService {
           orderBy: { dueAt: 'asc' },
           take: 20,
         }),
+        week.end > end
+          ? this.prisma.client.task.findMany({
+              where: {
+                deletedAt: null,
+                assigneeId: caller,
+                status: unfinished,
+                dueAt: { gte: end, lt: week.end },
+              },
+              include: TASK_INCLUDE,
+              orderBy: { dueAt: 'asc' },
+              take: 50,
+            })
+          : Promise.resolve([] as TaskRow[]),
         this.prisma.client.interview.findMany({
           where: {
             deletedAt: null,
@@ -176,13 +203,17 @@ export class TasksService {
       ...tasks.map((row) => row.createdById),
       ...overdueTasks.map((row) => row.assigneeId),
       ...overdueTasks.map((row) => row.createdById),
+      ...laterThisWeek.map((row) => row.assigneeId),
+      ...laterThisWeek.map((row) => row.createdById),
     ]);
     const now = Date.now();
 
     return {
       date: start.toISOString(),
+      timezone,
       tasks: tasks.map((row) => toTaskItem(row, users, now)),
       overdueTasks: overdueTasks.map((row) => toTaskItem(row, users, now)),
+      dueLaterThisWeek: laterThisWeek.map((row) => toTaskItem(row, users, now)),
       interviews: interviewRows.map(toMyDayInterview),
       stats: { open, inProgress, dueToday, overdue, completedToday },
     };
@@ -228,6 +259,8 @@ export class TasksService {
       description: 'Created a task',
     });
 
+    await this.reminders.sync(tenantId, created);
+
     const users = await this.loadUsers([created.assigneeId, created.createdById]);
     return toTaskItem(created, users);
   }
@@ -235,7 +268,7 @@ export class TasksService {
   async update(taskId: string, input: UpdateTaskRequest): Promise<TaskListItem> {
     const existing = await this.prisma.client.task.findFirst({
       where: { id: taskId, deletedAt: null },
-      select: { id: true, assigneeId: true },
+      select: { id: true, assigneeId: true, reminderAt: true },
     });
     if (!existing) throw new NotFoundError('Task', taskId);
 
@@ -245,6 +278,11 @@ export class TasksService {
 
     await this.assertReferencesExist(input);
 
+    // A moved (or cleared) reminder is a new reminder: re-arm the claim marker.
+    const reminderMoved =
+      input.reminderAt !== undefined &&
+      (input.reminderAt?.getTime() ?? null) !== (existing.reminderAt?.getTime() ?? null);
+
     const updated = await this.prisma.client.task.update({
       where: { id: taskId },
       data: {
@@ -253,7 +291,7 @@ export class TasksService {
         ...(input.status !== undefined ? { status: input.status } : {}),
         ...(input.priority !== undefined ? { priority: input.priority } : {}),
         ...(input.dueAt !== undefined ? { dueAt: input.dueAt } : {}),
-        ...(input.reminderAt !== undefined ? { reminderAt: input.reminderAt } : {}),
+        ...(reminderMoved ? { reminderAt: input.reminderAt, reminderSentAt: null } : {}),
         ...(input.assigneeId !== undefined ? { assigneeId: input.assigneeId } : {}),
         ...(input.entityType !== undefined ? { entityType: input.entityType } : {}),
         ...(input.entityId !== undefined ? { entityId: input.entityId } : {}),
@@ -271,6 +309,8 @@ export class TasksService {
       entityId: taskId,
       description: 'Updated a task',
     });
+
+    await this.reminders.sync(requireTenant(), updated, existing.reminderAt);
 
     const users = await this.loadUsers([updated.assigneeId, updated.createdById]);
     return toTaskItem(updated, users);
@@ -304,6 +344,8 @@ export class TasksService {
       description: 'Completed a task',
     });
 
+    await this.reminders.sync(requireTenant(), completed);
+
     const users = await this.loadUsers([completed.assigneeId, completed.createdById]);
     return toTaskItem(completed, users);
   }
@@ -315,10 +357,12 @@ export class TasksService {
     });
     if (!existing) throw new NotFoundError('Task', taskId);
 
-    await this.prisma.client.task.update({
+    const deleted = await this.prisma.client.task.update({
       where: { id: taskId },
       data: { deletedAt: new Date(), updatedById: requestContext.userId ?? null },
+      select: { id: true, reminderAt: true, status: true, deletedAt: true },
     });
+    await this.reminders.sync(requireTenant(), deleted);
 
     await this.audit.record({
       action: 'DELETE',

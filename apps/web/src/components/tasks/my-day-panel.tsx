@@ -1,12 +1,20 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, CircleCheckBig, Sunrise, TriangleAlert, Users, type LucideIcon } from 'lucide-react';
+import {
+  CalendarClock,
+  CalendarRange,
+  CircleCheckBig,
+  Sunrise,
+  TriangleAlert,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 
-import { INTERVIEW_TYPE_LABELS, type MyDay, type MyDayInterview } from '@talentflow/types';
+import { formatZonedDate, INTERVIEW_TYPE_LABELS, type MyDay, type MyDayInterview } from '@talentflow/types';
 import { cn, formatDateTime } from '@talentflow/ui';
 
 import { TaskList, TaskListEmpty } from '@/components/tasks/task-list';
@@ -25,7 +33,7 @@ import { useSession } from '@/providers/session-provider';
  * round-trip so the panel never fans out into a dozen requests.
  */
 export function MyDayPanel() {
-  const { has, tenant } = useSession();
+  const { has, tenant, user } = useSession();
   const queryClient = useQueryClient();
   const canRead = has('task:read');
   const canComplete = has('task:update');
@@ -53,10 +61,16 @@ export function MyDayPanel() {
 
   const overdue = myDay.data?.overdueTasks ?? [];
   const dueToday = myDay.data?.tasks ?? [];
+  const laterThisWeek = myDay.data?.dueLaterThisWeek ?? [];
   const interviews = myDay.data?.interviews ?? [];
   const stats = myDay.data?.stats;
+  // "Today" was evaluated in this zone server-side; render times in it too.
+  const timezone = myDay.data?.timezone ?? user?.timezone ?? tenant?.timezone;
   const everythingEmpty =
-    overdue.length === 0 && dueToday.length === 0 && interviews.length === 0;
+    overdue.length === 0 &&
+    dueToday.length === 0 &&
+    laterThisWeek.length === 0 &&
+    interviews.length === 0;
 
   return (
     <Card>
@@ -64,6 +78,11 @@ export function MyDayPanel() {
         <CardTitle className="flex items-center gap-2">
           <Sunrise className="size-4 text-primary" aria-hidden="true" />
           My Day
+          {myDay.data ? (
+            <span className="text-xs font-normal text-muted-foreground">
+              {formatZonedDate(new Date(myDay.data.date), myDay.data.timezone)} · {myDay.data.timezone}
+            </span>
+          ) : null}
         </CardTitle>
         <Button asChild variant="ghost" size="sm">
           <Link href="/tasks">View all tasks</Link>
@@ -101,10 +120,10 @@ export function MyDayPanel() {
               <EmptyState
                 icon={CircleCheckBig}
                 title="You are all caught up"
-                description="No overdue tasks, nothing due today and no interviews scheduled."
+                description="No overdue tasks, nothing due this week and no interviews today."
               />
             ) : (
-              <div className="grid gap-6 lg:grid-cols-3">
+              <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
                 <Block
                   icon={TriangleAlert}
                   title="Overdue"
@@ -130,13 +149,22 @@ export function MyDayPanel() {
                   />
                 </Block>
 
+                <Block icon={CalendarRange} title="Later this week" count={laterThisWeek.length}>
+                  <TaskList
+                    tasks={laterThisWeek}
+                    canComplete={canComplete}
+                    onComplete={(task) => complete.mutate(task.id)}
+                    empty={<TaskListEmpty title="Nothing else this week" />}
+                  />
+                </Block>
+
                 <Block icon={Users} title="Today's interviews" count={interviews.length}>
                   {interviews.length === 0 ? (
                     <TaskListEmpty title="No interviews today" />
                   ) : (
                     <ul className="divide-y divide-border">
                       {interviews.map((interview) => (
-                        <InterviewRow key={interview.id} interview={interview} timezone={tenant?.timezone} />
+                        <InterviewRow key={interview.id} interview={interview} timezone={timezone} />
                       ))}
                     </ul>
                   )}

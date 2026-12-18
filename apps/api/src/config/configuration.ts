@@ -20,6 +20,9 @@ export interface AppConfig {
   database: { url: string };
   redis: { url: string };
 
+  /** Chromium used for PDF rendering; empty = the browser Playwright installed. */
+  pdf: { chromiumExecutablePath: string | null; timeoutMs: number };
+
   storage: {
     endpoint: string;
     region: string;
@@ -107,6 +110,11 @@ export function configuration(): AppConfig {
 
     database: { url: env.DATABASE_URL ?? '' },
     redis: { url: env.REDIS_URL ?? 'redis://localhost:6380' },
+
+    pdf: {
+      chromiumExecutablePath: env.CHROMIUM_EXECUTABLE_PATH?.trim() || null,
+      timeoutMs: Number(env.PDF_RENDER_TIMEOUT_MS ?? 20_000),
+    },
 
     storage: {
       endpoint: env.S3_ENDPOINT ?? 'http://localhost:9020',

@@ -1,0 +1,38 @@
+import type { FullConfig } from '@playwright/test';
+
+/**
+ * Warms `next dev` before the first test (Phase 4, Module 0 #7).
+ *
+ * The dev server compiles a route on its first request. The signup and login
+ * tests navigate client-side to `/dashboard` right after authenticating, so a
+ * cold compile of the whole workspace shell landed *inside* a `toHaveURL`
+ * assertion and occasionally outlasted it. Requesting each route once here —
+ * `/dashboard` with a placeholder cookie, which is all the edge middleware
+ * checks for — moves that cost out of every assertion.
+ *
+ * Playwright starts the `webServer`s before global setup, so both are up.
+ */
+const ROUTES: { path: string; cookie?: string }[] = [
+  { path: '/login' },
+  { path: '/signup' },
+  { path: '/dashboard', cookie: 'tf_rt=warmup' },
+];
+
+export default async function globalSetup(config: FullConfig): Promise<void> {
+  const baseURL = config.projects[0]?.use.baseURL ?? 'http://localhost:3000';
+  for (const route of ROUTES) {
+    const started = Date.now();
+    try {
+      const response = await fetch(new URL(route.path, baseURL), {
+        headers: route.cookie ? { cookie: route.cookie } : {},
+        redirect: 'manual',
+        signal: AbortSignal.timeout(180_000),
+      });
+      await response.arrayBuffer();
+      console.log(`[warm-up] ${route.path} → ${response.status} in ${Date.now() - started} ms`);
+    } catch (error) {
+      // A failed warm-up only costs speed; the tests still run.
+      console.warn(`[warm-up] ${route.path} failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}

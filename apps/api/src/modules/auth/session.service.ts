@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma, RoleKey } from '@prisma/client';
 
 import {
+  resolveNotificationPreferences,
   tenantSettingsSchema,
   type SessionRole,
   type SessionTenant,
@@ -118,6 +119,7 @@ export class SessionService {
       isSuperAdmin: record.isSuperAdmin,
       timezone: record.timezone,
       locale: record.locale,
+      notificationPreferences: resolveNotificationPreferences(record.notificationPreferences),
       roles,
       permissions,
       lastLoginAt: record.lastLoginAt?.toISOString() ?? null,
@@ -137,6 +139,7 @@ export class SessionService {
       timezone: settings.timezone,
       currency: settings.currency,
       dateFormat: settings.dateFormat,
+      hideCandidateContactOnSubmission: settings.hideCandidateContactOnSubmission,
       status: tenant.status,
       trialEndsAt: tenant.trialEndsAt?.toISOString() ?? null,
       planCode: tenant.subscription?.plan.code ?? null,

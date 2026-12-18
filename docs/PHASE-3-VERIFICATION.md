@@ -34,7 +34,7 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e
 | # | Module | Verified scope | Status |
 |---|---|---|---|
 | 1 | Clients & contacts | list / stats / CRUD, nested contacts with primary demotion, open-job delete guards, `/clients`, `/clients/new`, `/clients/[id]` | `[x]` |
-| 2 | Submissions | submit (hide-contact resume), status transitions, client feedback, `/submissions`, submit dialog + panel | `[x]` |
+| 2 | Submissions | submit (records a `hideContact` choice in the audit trail — **correction, 2026-12-18:** no résumé was rendered or stripped in Phase 3; the branded, contact-free PDF shipped in Phase 4 Module 0), status transitions, client feedback, `/submissions`, submit dialog + panel | `[x]` |
 | 3 | Interviews | schedule / reschedule / cancel, panel with lead, scorecard 1–5, calendar window, `/interviews` | `[x]` |
 | 4 | Offers & placements | offer lifecycle, accept → placement, margin gated by `placement:view_margin`, `/placements` | `[x]` |
 | 5 | Activities, tasks, notes & My Day | activity log / correct / delete with type/date/`mine` filters; tasks with `task:assign` guard, complete, subtasks; author-owned notes; `GET /tasks/my-day`; `/tasks`, My Day panel on `/dashboard`, Log-activity dialog, notes panel | `[x]` |
@@ -134,7 +134,7 @@ during this verification:
 | Suite | Tests | Covers |
 |---|---|---|
 | `clients.e2e-spec.ts` | 25 | Module 1: client and contact CRUD, filters, primary-contact demotion, open-job delete guards |
-| `submissions.e2e-spec.ts` | 21 | Module 2: submit, hide-contact resume, status transitions, feedback, list filters |
+| `submissions.e2e-spec.ts` | 21 | Module 2: submit (hide-contact flag recorded only — see §2 correction), status transitions, feedback, list filters |
 | `interviews.e2e-spec.ts` | 27 | Module 3: schedule, reschedule, panel, scorecard, cancel, list filters, calendar |
 | `offers-placements.e2e-spec.ts` | 32 | Module 4: offer lifecycle, accept → placement, margin gating, stats |
 | `tasks.e2e-spec.ts` **(new)** | 31 | **Tasks:** permissions per role; create defaults and explicit-null assignee; entity links + subtask counts; half-specified links and stale or cross-tenant references → 422; `task:assign` guard (ACCOUNT_MANAGER → 403); idempotent complete; soft delete; status/priority/assignee/`me`/overdue filters; undated-last sort; tenant isolation. **My Day:** UTC buckets, stats, interviewer-only interviews. **Activities:** log, type/date/`mine` filters, correct, delete permissions, stale link. **Notes:** pinned-first, author edit, **non-author edit → 403**, moderator edit/delete, viewer read-only |
@@ -237,9 +237,9 @@ log (`email_messages` 46) and in Mailpit.
    is stored as given. `candidateId` / `jobId` / `assigneeId` / `parentTaskId` *are* validated
    (422).
 3. **Task reminders are stored but not dispatched.** `reminderAt` is persisted and shown. A
-   reminder worker is not part of Phase 3.
+   reminder worker is not part of Phase 3. *Closed in Phase 4 Module 0.*
 4. **Email merge dates use the server's local time.** `today` and `interview.scheduledStart` are
-   formatted in the API process's timezone, not the recipient's.
+   formatted in the API process's timezone, not the recipient's. *Closed in Phase 4 Module 0.*
 5. **No inbound email.** `EmailMessage` threading fields exist, but two-way sync is Phase 6.
 6. Phase 2 limitations still apply (RLS dormant in local dev, no Dockerfiles). See
    `PHASE-2-VERIFICATION.md` §7.

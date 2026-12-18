@@ -1,3 +1,7 @@
+import pdfParse from 'pdf-parse';
+
+import { StorageService } from '@/infra/storage/storage.service';
+
 import {
   createApplication,
   createCandidate,
@@ -322,6 +326,95 @@ describe('Submissions (e2e)', () => {
       expect(detail.submissionStatus).toBe('SUBMITTED');
       // A fresh round clears the previous round's feedback.
       expect(detail.clientFeedback).toBeNull();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Branded submission document (Phase 4, Module 0 #6)
+  // ---------------------------------------------------------------------------
+
+  describe('branded document', () => {
+    beforeEach(async () => {
+      await http.login(scenario.admin.email, TEST_PASSWORD);
+    });
+
+    async function pdfText(applicationId: string): Promise<string> {
+      const row = await getSystemPrisma().application.findUniqueOrThrow({
+        where: { id: applicationId },
+        select: { submissionDocumentKey: true },
+      });
+      expect(row.submissionDocumentKey).toMatch(new RegExp(`^submissions/${scenario.tenant.id}/`));
+      const bytes = await testApp.app.get(StorageService).download(row.submissionDocumentKey as string);
+      expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+      return (await pdfParse(bytes)).text;
+    }
+
+    async function seedProfile() {
+      const seeded = await seedSubmittable();
+      await getSystemPrisma().candidate.update({
+        where: { id: seeded.candidate.id },
+        data: {
+          firstName: 'Priya',
+          lastName: 'Shah',
+          email: 'priya.shah@mail.test',
+          phone: '+91 98765 43210',
+          headline: 'Platform engineer',
+          summary: 'Write to priya.shah@mail.test any time.',
+        },
+      });
+      return seeded;
+    }
+
+    it('renders a contact-free PDF by default (workspace policy) and serves it', async () => {
+      const { application } = await seedProfile();
+      const response = await http.post(`/applications/${application.id}/submit`, { body: {} });
+      expect(response.status).toBe(201);
+      expect((response.body.data as SubmissionDetailShape & { document: unknown }).document).toEqual({
+        available: true,
+        contactHidden: true,
+      });
+
+      const text = await pdfText(application.id);
+      expect(text).toContain('Priya Shah');
+      expect(text).toContain('Platform engineer');
+      expect(text).not.toContain('priya.shah@mail.test');
+      expect(text).not.toContain('98765');
+
+      const download = await http.get(`/applications/${application.id}/submission/document`);
+      expect(download.status).toBe(200);
+      const { url, fileName } = download.body.data as { url: string; fileName: string };
+      expect(fileName).toMatch(/^priya-shah-.+\.pdf$/);
+      expect(url).toContain(`submissions/${scenario.tenant.id}/`);
+    });
+
+    it('includes contact details when the recruiter chooses to', async () => {
+      const { application } = await seedProfile();
+      await http.post(`/applications/${application.id}/submit`, { body: { hideContact: false } });
+      const text = await pdfText(application.id);
+      expect(text).toContain('priya.shah@mail.test');
+    });
+
+    it('re-renders a missing document on download with the original choice', async () => {
+      const { application } = await seedProfile();
+      await http.post(`/applications/${application.id}/submit`, { body: { hideContact: true } });
+      await getSystemPrisma().application.update({
+        where: { id: application.id },
+        data: { submissionDocumentKey: null },
+      });
+
+      expect((await http.get(`/applications/${application.id}/submission/document`)).status).toBe(200);
+      expect(await pdfText(application.id)).not.toContain('priya.shah@mail.test');
+    });
+
+    it('404s a document before the candidate was sent, and across workspaces', async () => {
+      const { application } = await seedSubmittable();
+      expect((await http.get(`/applications/${application.id}/submission/document`)).status).toBe(404);
+
+      await http.post(`/applications/${application.id}/submit`, { body: {} });
+      const other = await createTenantScenario();
+      http.clearCookies();
+      await http.login(other.admin.email, TEST_PASSWORD);
+      expect((await http.get(`/applications/${application.id}/submission/document`)).status).toBe(404);
     });
   });
 

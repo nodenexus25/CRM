@@ -6,10 +6,10 @@ import {
   nameSchema,
   paginationQuerySchema,
   phoneSchema,
-  timezoneSchema,
   urlSchema,
 } from './common';
 import { roleKeySchema, userStatusSchema } from './enums';
+import { ianaTimezoneSchema } from './time';
 
 // ---------------------------------------------------------------------------
 // Assignment
@@ -52,13 +52,83 @@ export const updateUserSchema = z.object({
   title: z.string().trim().max(80).nullable().optional(),
   phone: phoneSchema.nullable().optional().or(z.literal('')),
   avatarUrl: urlSchema.nullable().optional(),
-  timezone: timezoneSchema.optional(),
+  timezone: ianaTimezoneSchema.optional(),
   locale: z.string().trim().max(10).optional(),
   status: userStatusSchema.optional(),
   roleIds: z.array(idSchema).max(10).optional(),
   teamIds: z.array(idSchema).max(20).optional(),
 });
 export type UpdateUserRequest = z.infer<typeof updateUserSchema>;
+
+// ---------------------------------------------------------------------------
+// Notification preferences
+// ---------------------------------------------------------------------------
+
+/** Events a user can route to in-app and/or email delivery. */
+export const NOTIFICATION_EVENTS = [
+  'task_reminder',
+  'task_assigned',
+  'goal_at_risk',
+  'goal_summary',
+  'report_delivery',
+  'export_ready',
+] as const;
+export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
+
+export const NOTIFICATION_EVENT_LABELS: Record<NotificationEvent, { label: string; description: string }> = {
+  task_reminder: { label: 'Task reminders', description: 'When a reminder you set on a task comes due.' },
+  task_assigned: { label: 'Task assignments', description: 'When someone assigns a task to you.' },
+  goal_at_risk: { label: 'Goals at risk', description: 'Mid-period warning when a goal is behind pace.' },
+  goal_summary: { label: 'Goal summaries', description: 'How you finished against each goal at period end.' },
+  report_delivery: { label: 'Scheduled reports', description: 'A copy of scheduled reports you are subscribed to.' },
+  export_ready: { label: 'Exports ready', description: 'When a large export finishes and is ready to download.' },
+};
+
+// A type alias (not an interface) so the value stays assignable to Prisma JSON.
+export type ChannelPreference = {
+  inApp: boolean;
+  email: boolean;
+};
+
+/** Defaults: everything in-app; email for reminders, at-risk goals and scheduled reports. */
+export const DEFAULT_NOTIFICATION_PREFERENCES: Record<NotificationEvent, ChannelPreference> = {
+  task_reminder: { inApp: true, email: true },
+  task_assigned: { inApp: true, email: false },
+  goal_at_risk: { inApp: true, email: true },
+  goal_summary: { inApp: true, email: false },
+  report_delivery: { inApp: true, email: true },
+  export_ready: { inApp: true, email: false },
+};
+
+/** A partial override for one event: omitted channels keep their current value. */
+const channelOverrideSchema = z
+  .object({ inApp: z.boolean().optional(), email: z.boolean().optional() })
+  .strip()
+  .optional();
+
+export const notificationPreferencesSchema = z
+  .object({
+    task_reminder: channelOverrideSchema,
+    task_assigned: channelOverrideSchema,
+    goal_at_risk: channelOverrideSchema,
+    goal_summary: channelOverrideSchema,
+    report_delivery: channelOverrideSchema,
+    export_ready: channelOverrideSchema,
+  } satisfies Record<NotificationEvent, typeof channelOverrideSchema>)
+  .strip();
+export type NotificationPreferencesInput = z.infer<typeof notificationPreferencesSchema>;
+export type NotificationPreferences = Record<NotificationEvent, ChannelPreference>;
+
+/** Merges stored (possibly partial or legacy) JSON over the defaults. */
+export function resolveNotificationPreferences(stored: unknown): NotificationPreferences {
+  const parsed = notificationPreferencesSchema.safeParse(stored ?? {});
+  const value = parsed.success ? parsed.data : {};
+  const result = {} as NotificationPreferences;
+  for (const event of NOTIFICATION_EVENTS) {
+    result[event] = { ...DEFAULT_NOTIFICATION_PREFERENCES[event], ...(value[event] ?? {}) };
+  }
+  return result;
+}
 
 export const updateProfileSchema = updateUserSchema.pick({
   firstName: true,
@@ -68,6 +138,8 @@ export const updateProfileSchema = updateUserSchema.pick({
   avatarUrl: true,
   timezone: true,
   locale: true,
+}).extend({
+  notificationPreferences: notificationPreferencesSchema.optional(),
 });
 export type UpdateProfileRequest = z.infer<typeof updateProfileSchema>;
 

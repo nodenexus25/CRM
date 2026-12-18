@@ -58,6 +58,15 @@ export class ApplicationSubmissionsController {
     return this.submissions.detail(params.id);
   }
 
+  @Get(':id/submission/document')
+  @RequireAnyPermission('application:read_all', 'application:read_own')
+  @ApiOperation({
+    summary: 'Short-lived download link for the branded PDF sent with the submission (re-rendered if missing)',
+  })
+  document(@ZodParam(idParamSchema) params: { id: string }): Promise<{ url: string; fileName: string }> {
+    return this.submissions.documentUrl(params.id);
+  }
+
   @Post(':id/submit')
   @RequirePermissions('submission:send')
   @Audit({

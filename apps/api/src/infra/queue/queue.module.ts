@@ -11,6 +11,8 @@ import { ImportsModule } from '@/modules/imports/imports.module';
 import { ImportProcessor } from '@/modules/imports/processors/import.processor';
 import { ResumesModule } from '@/modules/resumes/resumes.module';
 import { ResumeProcessor } from '@/modules/resumes/processors/resume.processor';
+import { TaskReminderProcessor } from '@/modules/tasks/processors/task-reminder.processor';
+import { TasksModule } from '@/modules/tasks/tasks.module';
 
 import { EmailQueueService } from './email-queue.service';
 import { EmailProcessor } from './processors/email.processor';
@@ -47,11 +49,13 @@ function connectionFromUrl(url: string) {
       { name: QUEUE_NAMES.resumeParse },
       { name: QUEUE_NAMES.import },
       { name: QUEUE_NAMES.bulk },
+      { name: QUEUE_NAMES.taskReminder },
     ),
     ResumesModule,
     BulkOperationsModule,
     ImportsModule,
     EmailModule,
+    TasksModule,
   ],
   providers: [
     EmailQueueService,
@@ -60,6 +64,7 @@ function connectionFromUrl(url: string) {
     ResumeProcessor,
     BulkOperationProcessor,
     ImportProcessor,
+    TaskReminderProcessor,
   ],
   exports: [BullModule, EmailQueueService],
 })

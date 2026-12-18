@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock, MessageSquare, Send } from 'lucide-react';
+import { Clock, FileDown, MessageSquare, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -95,6 +95,32 @@ export function SubmissionPanel({ applicationId, open, onOpenChange }: Submissio
       setFeedback('');
     }
   }, [open, applicationId]);
+
+  // Open the tab synchronously (popup blockers), then point it at the signed URL.
+  const downloadDocument = useMutation({
+    mutationFn: async (tab: Window | null) => ({
+      tab,
+      link: await api.get<{ url: string; fileName: string }>(
+        `/applications/${applicationId}/submission/document`,
+      ),
+    }),
+    onSuccess: ({ tab, link }) => {
+      if (tab) tab.location.href = link.url;
+      else window.open(link.url, '_blank', 'noopener,noreferrer');
+      // A re-render on download flips `available`; refresh the badge.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.submissions.detail(applicationId ?? '') });
+    },
+    onError: (error: unknown, tab) => {
+      tab?.close();
+      toast.error(error instanceof Error ? error.message : 'Could not prepare the PDF');
+    },
+  });
+
+  function openDocument() {
+    const tab = window.open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    downloadDocument.mutate(tab);
+  }
 
   function invalidate() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.submissions.all });
@@ -204,6 +230,25 @@ export function SubmissionPanel({ applicationId, open, onOpenChange }: Submissio
                   )}
                 </dd>
               </div>
+              {record.document ? (
+                <div className="space-y-0.5">
+                  <dt className="text-2xs uppercase tracking-wide text-muted-foreground">Client PDF</dt>
+                  <dd className="flex flex-wrap items-center gap-2 text-sm">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      loading={downloadDocument.isPending}
+                      onClick={openDocument}
+                    >
+                      <FileDown className="size-4" aria-hidden="true" />
+                      {record.document.available ? 'Download' : 'Generate'}
+                    </Button>
+                    <Badge variant={record.document.contactHidden ? 'info' : 'muted'}>
+                      {record.document.contactHidden ? 'Contact hidden' : 'Contact shown'}
+                    </Badge>
+                  </dd>
+                </div>
+              ) : null}
               <div className="space-y-0.5">
                 <dt className="text-2xs uppercase tracking-wide text-muted-foreground">Sent</dt>
                 <dd className="text-sm">

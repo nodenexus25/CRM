@@ -66,6 +66,7 @@ export const MERGE_FIELD_GROUPS: readonly MergeFieldGroup[] = [
     label: 'Interview',
     fields: [
       { key: 'interview.scheduledStart', label: 'Scheduled start' },
+      { key: 'interview.times', label: 'Candidate & client times' },
       { key: 'interview.meetingUrl', label: 'Join link' },
     ],
   },
@@ -217,6 +218,8 @@ export type SendEmailRequest = z.infer<typeof sendEmailSchema>;
  * recipients, so the preview and the send can never disagree.
  */
 export const previewEmailSchema = z.object({
+  /** Optional in a preview; when given, dates render on the addressee's clock. */
+  to: z.array(emailSchema).max(50).optional(),
   templateId: idSchema.optional(),
   subject: z.string().trim().max(300).optional(),
   body: z.string().trim().max(50000).optional(),

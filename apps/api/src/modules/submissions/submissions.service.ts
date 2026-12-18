@@ -29,6 +29,8 @@ import { requestContext } from '@/common/request-context';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { PipelineService } from '@/modules/pipeline/pipeline.service';
 
+import { SubmissionDocumentService } from './submission-document.service';
+
 const DAY_MS = 86_400_000;
 
 /** Feedback arrives by mail, so it is logged as an inbound `EMAIL` activity. */
@@ -87,6 +89,7 @@ export class SubmissionsService {
     private readonly prisma: PrismaService,
     private readonly pipeline: PipelineService,
     private readonly audit: AuditService,
+    private readonly documents: SubmissionDocumentService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -155,6 +158,12 @@ export class SubmissionsService {
       },
       contact,
       resume,
+      document: application.submittedAt
+        ? {
+            available: application.submissionDocumentKey !== null,
+            contactHidden: application.submissionHideContact,
+          }
+        : null,
       clientFeedback: application.clientFeedback,
       clientFeedbackAt: application.clientFeedbackAt?.toISOString() ?? null,
       events: events.map((event) =>
@@ -206,6 +215,13 @@ export class SubmissionsService {
     const contactId = input.contactId ?? job.contactId ?? null;
     if (input.contactId) await this.assertContactBelongsToClient(input.contactId, job.clientId);
 
+    // An explicit choice wins; otherwise the workspace policy (default: hide).
+    const hideContact = input.hideContact ?? (await this.hideContactByDefault(tenantId));
+    const previous = await this.prisma.client.application.findFirst({
+      where: { id: applicationId },
+      select: { submissionDocumentKey: true },
+    });
+
     const now = new Date();
     const stages = await this.pipeline.effectiveJobStages(application.jobId);
     const submissionStage = stages.find((stage) => stage.type === 'SUBMISSION');
@@ -216,6 +232,9 @@ export class SubmissionsService {
       submittedAt: now,
       submittedById: userId,
       resumeId: input.resumeId ?? null,
+      submissionHideContact: hideContact,
+      // The previous round's PDF no longer describes what went out.
+      submissionDocumentKey: null,
       updatedById: userId,
       // A fresh submission starts its client journey again, so stale feedback
       // from a previous round must not carry over.
@@ -298,8 +317,13 @@ export class SubmissionsService {
       action: 'STATUS_CHANGE',
       entity: 'Application',
       entityId: applicationId,
-      description: `${subject}${input.hideContact ? ' · contact details hidden' : ''}`,
+      description: `${subject}${hideContact ? ' · contact details hidden' : ''}`,
     });
+
+    // Rendered after the commit so the document reflects the stored state; a
+    // render failure leaves the submission in place and the download retries.
+    if (previous?.submissionDocumentKey) await this.documents.discard(previous.submissionDocumentKey);
+    await this.documents.tryGenerate(applicationId, input.note ?? null);
 
     return this.detail(applicationId);
   }
@@ -459,6 +483,23 @@ export class SubmissionsService {
       select: { boardOrder: true },
     });
     return (last?.boardOrder ?? 0) + 1;
+  }
+
+  /** A short-lived link to the branded PDF, rendering it first if it is missing. */
+  async documentUrl(applicationId: string): Promise<{ url: string; fileName: string }> {
+    await this.findApplicationOrFail(applicationId);
+    return this.documents.downloadUrl(applicationId);
+  }
+
+  /** The workspace's `hideCandidateContactOnSubmission` setting (default on). */
+  private async hideContactByDefault(tenantId: string): Promise<boolean> {
+    const tenant = await this.prisma.client.tenant.findUnique({
+      where: { id: tenantId },
+      select: { settings: true },
+    });
+    const setting = (tenant?.settings as { hideCandidateContactOnSubmission?: unknown } | null)
+      ?.hideCandidateContactOnSubmission;
+    return typeof setting === 'boolean' ? setting : true;
   }
 
   private async findApplicationOrFail(applicationId: string): Promise<SubmissionApplicationRow> {

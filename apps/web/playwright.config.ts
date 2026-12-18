@@ -15,6 +15,8 @@ const repoRoot = resolve(__dirname, '../..');
  */
 export default defineConfig({
   testDir: './e2e',
+  // Compiles the routes the tests land on before the first assertion runs.
+  globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

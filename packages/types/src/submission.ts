@@ -28,7 +28,8 @@ export const submitApplicationSchema = z.object({
    * Strips the candidate's contact details from the résumé that goes out, so
    * the client cannot bypass the agency. Recorded for the audit trail.
    */
-  hideContact: z.coerce.boolean().default(false),
+  /** Omitted: the workspace's `hideCandidateContactOnSubmission` setting decides. */
+  hideContact: z.boolean().optional(),
   /** A tailored résumé snapshot; defaults to the candidate's primary résumé. */
   resumeId: idSchema.nullable().optional(),
   /** The client contact the submission is addressed to. */
@@ -129,6 +130,11 @@ export interface SubmissionDetail {
   contact: SubmissionContactRef | null;
   /** The tailored résumé snapshot that was sent, when one was chosen. */
   resume: { id: string; fileName: string } | null;
+  /**
+   * The branded PDF generated when the candidate was sent (null before then).
+   * `available` is false when rendering failed; downloading re-renders it.
+   */
+  document: { available: boolean; contactHidden: boolean } | null;
   /** The most recent feedback, mirrored from the application row. */
   clientFeedback: string | null;
   clientFeedbackAt: string | null;

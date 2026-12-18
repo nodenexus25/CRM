@@ -628,6 +628,8 @@ model User {
   status        UserStatus @default(INVITED)
   timezone      String     @default("UTC")
   locale        String     @default("en-US")
+  /// Per-user channel choices, validated by `notificationPreferencesSchema`.
+  notificationPreferences Json @default("{}")
   isSuperAdmin  Boolean    @default(false)
   mustChangePassword Boolean @default(false)
 
@@ -906,6 +908,9 @@ model ClientContact {
   department String?
   isPrimary Boolean @default(false)
   notes     String?
+  /// IANA zone used to render dates in emails to this contact; null falls back
+  /// to the client country, then to the workspace timezone.
+  timezone  String?
 
   customFields Json @default("{}")
 
@@ -1159,6 +1164,9 @@ model Candidate {
   locationState   String?
   locationCountry String?
   willingToRelocate Boolean @default(false)
+  /// IANA zone used to render dates in emails to this candidate; null falls
+  /// back to the location country, then to the workspace timezone.
+  timezone          String?
 
   totalExperienceMonths Int?
   relevantExperienceMonths Int?
@@ -1408,6 +1416,10 @@ model Application {
 
   /// Snapshot of the resume sent to the client, if a tailored version was used.
   resumeId String?
+  /// Storage key of the branded PDF generated at submission time.
+  submissionDocumentKey String?
+  /// Whether that PDF (and any re-render of it) leaves out the candidate's contact details.
+  submissionHideContact Boolean @default(false)
 
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -1677,6 +1689,9 @@ model Task {
   dueAt       DateTime?
   completedAt DateTime?
   reminderAt  DateTime?
+  /// Claim-once marker: set atomically by whichever worker delivers the
+  /// reminder, cleared whenever `reminderAt` moves.
+  reminderSentAt DateTime?
 
   assigneeId String?
 
@@ -1700,6 +1715,8 @@ model Task {
   candidate Candidate? @relation(fields: [candidateId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, status, dueAt])
+  /// Cross-tenant reminder reconciliation sweep.
+  @@index([reminderAt, reminderSentAt])
   @@index([tenantId, assigneeId, status])
   @@index([tenantId, entityType, entityId])
   @@index([tenantId, deletedAt])

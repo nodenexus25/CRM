@@ -9,6 +9,7 @@ import {
   urlSchema,
 } from './common';
 import { clientStatusSchema } from './enums';
+import { ianaTimezoneSchema } from './time';
 
 /**
  * CRM clients (the companies we recruit for) and their contacts.
@@ -149,6 +150,8 @@ export const createClientContactSchema = z.object({
   phone: phoneSchema.nullable().optional(),
   title: nullableTrimmed(120),
   department: nullableTrimmed(120),
+  /** IANA zone for dates in emails to this contact; null = infer from the client country. */
+  timezone: ianaTimezoneSchema.nullable().optional(),
   isPrimary: z.boolean().default(false),
   notes: nullableTrimmed(2000),
 });
@@ -167,6 +170,7 @@ export interface ClientContactItem {
   phone: string | null;
   title: string | null;
   department: string | null;
+  timezone: string | null;
   isPrimary: boolean;
   notes: string | null;
   createdAt: string;

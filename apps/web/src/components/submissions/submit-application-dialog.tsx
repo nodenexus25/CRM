@@ -42,6 +42,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { queryKeys } from '@/lib/query-keys';
+import { useSession } from '@/providers/session-provider';
 
 /** Radix `Select` cannot hold an empty value, so "nothing" needs a sentinel. */
 const NO_CONTACT = '__no_contact__';
@@ -93,6 +94,9 @@ export function SubmitApplicationDialog({
   onSubmitted,
 }: SubmitApplicationDialogProps) {
   const queryClient = useQueryClient();
+  const { tenant } = useSession();
+  // The workspace policy decides the starting position of "hide contact".
+  const hideByDefault = tenant?.hideCandidateContactOnSubmission ?? true;
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = open !== undefined;
   const actualOpen = isControlled ? open : internalOpen;
@@ -151,7 +155,8 @@ export function SubmitApplicationDialog({
 
   useEffect(() => {
     if (!actualOpen) form.reset(EMPTY_VALUES);
-  }, [actualOpen, form]);
+    else form.setValue('hideContact', hideByDefault);
+  }, [actualOpen, form, hideByDefault]);
 
   function handleOpenChange(next: boolean) {
     if (!isControlled) setInternalOpen(next);
@@ -313,7 +318,8 @@ export function SubmitApplicationDialog({
               <div className="space-y-0.5">
                 <Label htmlFor="submit-hide-contact">Hide contact details</Label>
                 <p className="text-xs text-muted-foreground">
-                  Strip the candidate’s phone and e-mail from what the client receives.
+                  Leave the candidate’s phone, e-mail and profile links out of the branded PDF the client
+                  receives.
                 </p>
               </div>
               <Switch

@@ -33,6 +33,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { TimezonePicker } from '@/components/settings/timezone-picker';
 import {
   Select,
   SelectContent,
@@ -86,6 +87,7 @@ const candidateFormSchema = z.object({
   locationCity: z.string().trim().max(120),
   locationState: z.string().trim().max(120),
   locationCountry: z.string().trim().max(120),
+  timezone: z.string(),
   willingToRelocate: z.boolean(),
   availability: z.union([availabilitySchema, z.literal('')]),
   noticePeriodDays: z.string().trim(),
@@ -131,6 +133,7 @@ const EMPTY_VALUES: CandidateFormValues = {
   locationCity: '',
   locationState: '',
   locationCountry: '',
+  timezone: '',
   willingToRelocate: false,
   availability: '',
   noticePeriodDays: '',
@@ -195,6 +198,7 @@ function defaultsFromCandidate(candidate: CandidateDetail): CandidateFormValues 
     locationCity: toOptionalString(candidate.locationCity),
     locationState: toOptionalString(candidate.locationState),
     locationCountry: toOptionalString(candidate.locationCountry),
+    timezone: candidate.timezone ?? '',
     willingToRelocate: candidate.willingToRelocate,
     availability: candidate.availability ?? '',
     noticePeriodDays: candidate.noticePeriodDays === null ? '' : String(candidate.noticePeriodDays),
@@ -240,6 +244,7 @@ function buildProfilePayload(values: CandidateFormValues) {
     locationCity: values.locationCity || null,
     locationState: values.locationState || null,
     locationCountry: values.locationCountry || null,
+    timezone: values.timezone || null,
     willingToRelocate: values.willingToRelocate,
     availability: values.availability || null,
     noticePeriodDays: toInt(values.noticePeriodDays),
@@ -468,6 +473,18 @@ export function CandidateForm({ mode = 'create', candidate, onSuccess, onCancel 
                 <Label htmlFor="candidate-country">Country</Label>
                 <Input id="candidate-country" {...form.register('locationCountry')} />
               </div>
+            </div>
+
+            <div className="space-y-1.5 sm:max-w-sm">
+              <Label htmlFor="candidate-timezone">Timezone</Label>
+              <TimezonePicker
+                id="candidate-timezone"
+                value={form.watch('timezone')}
+                onChange={(zone) => form.setValue('timezone', zone, { shouldDirty: true })}
+                suggestBrowser={false}
+                emptyLabel="Infer from country"
+              />
+              <p className="text-xs text-muted-foreground">Interview times in emails to this candidate use this zone.</p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">

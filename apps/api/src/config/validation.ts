@@ -21,6 +21,8 @@ export const envSchema = z
     DATABASE_URL: z.string().trim().min(1, 'DATABASE_URL is required'),
     REDIS_URL: z.string().trim().min(1).default('redis://localhost:6380'),
 
+    CHROMIUM_EXECUTABLE_PATH: z.string().trim().optional(),
+    PDF_RENDER_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(20_000),
     S3_ENDPOINT: z.string().trim().url().default('http://localhost:9020'),
     S3_REGION: z.string().trim().default('us-east-1'),
     S3_ACCESS_KEY: z.string().trim().min(1).default('talentflow'),

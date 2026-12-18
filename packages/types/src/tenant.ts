@@ -38,6 +38,14 @@ export const tenantSettingsSchema = z.object({
   hideCandidateContactOnSubmission: z.boolean().default(true),
   /** Default signature appended to emails sent from the app. */
   emailSignature: z.string().trim().max(2000).optional(),
+  /** 1–12: the month the fiscal year (and fiscal quarters) start in. */
+  fiscalYearStartMonth: z.coerce.number().int().min(1).max(12).default(1),
+  /** Used to turn hourly contract rates into weekly revenue. */
+  hoursPerWeek: z.coerce.number().min(1).max(80).default(40),
+  /** Employer burden on contractor pay (taxes, insurance), as a percentage. */
+  defaultBurdenPercent: z.coerce.number().min(0).max(100).default(0),
+  /** Track email opens and clicks (pixel + link redirect) and add an unsubscribe link. */
+  emailTracking: z.boolean().default(false),
 });
 export type TenantSettingsInput = z.input<typeof tenantSettingsSchema>;
 export type TenantSettings = z.infer<typeof tenantSettingsSchema>;

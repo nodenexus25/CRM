@@ -364,6 +364,62 @@ describe('Email (e2e)', () => {
       expect(preview.body).toContain('https://meet.example.test/xyz');
       expect(preview.missingFields).toEqual([]);
     });
+
+    it('writes interview times on the addressee’s clock and shows both sides when they differ', async () => {
+      const { client, job, candidate } = await seedContext();
+      const system = getSystemPrisma();
+      // Candidate: no stored zone, India by country. Contact: explicit New York.
+      await system.candidate.update({ where: { id: candidate.id }, data: { locationCountry: 'India' } });
+      const contact = await system.clientContact.create({
+        data: {
+          tenantId: scenario.tenant.id,
+          clientId: client.id,
+          firstName: 'Sam',
+          lastName: 'Lee',
+          email: 'sam@northwind.test',
+          timezone: 'America/New_York',
+        },
+      });
+      await system.job.update({ where: { id: job.id }, data: { contactId: contact.id } });
+
+      const application = await createApplication({
+        tenantId: scenario.tenant.id,
+        jobId: job.id,
+        candidateId: candidate.id,
+        stageId: scenario.stages[0] as string,
+      });
+      const interview = await system.interview.create({
+        data: {
+          tenantId: scenario.tenant.id,
+          applicationId: application.id,
+          scheduledStart: new Date('2026-12-03T04:30:00Z'),
+          scheduledEnd: new Date('2026-12-03T05:30:00Z'),
+        },
+      });
+
+      const render = async (to?: string[]) =>
+        ((await http.post('/email/preview', {
+          body: {
+            subject: 'Interview',
+            body: '{{interview.scheduledStart}} | {{interview.times}}',
+            entityType: 'INTERVIEW',
+            entityId: interview.id,
+            ...(to ? { to } : {}),
+          },
+        })).body.data as PreviewShape).body;
+
+      const both = 'Thu, 3 Dec 2026, 10:00 AM IST (candidate) · Wed, 2 Dec 2026, 11:30 PM EST (client)';
+      expect(await render()).toBe(`Thu, 3 Dec 2026, 10:00 AM IST | ${both}`);
+      expect(await render(['sam@northwind.test'])).toBe(`Wed, 2 Dec 2026, 11:30 PM EST | ${both}`);
+
+      // Same clock on both sides collapses to one time.
+      await system.clientContact.update({ where: { id: contact.id }, data: { timezone: 'Asia/Kolkata' } });
+      expect(await render()).toBe('Thu, 3 Dec 2026, 10:00 AM IST | Thu, 3 Dec 2026, 10:00 AM IST');
+
+      // A bad zone is refused at the API boundary.
+      const bad = await http.patch(`/candidates/${candidate.id}`, { body: { timezone: 'Mars/Olympus' } });
+      expect(bad.status).toBe(422);
+    });
   });
 
   // ---------------------------------------------------------------------------
