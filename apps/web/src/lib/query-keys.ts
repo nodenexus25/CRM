@@ -6,6 +6,7 @@ import type {
   CandidateListQuery,
   CandidateQuery,
   ClientQuery,
+  DealQuery,
   DuplicateCheckRequest,
   EmailMessageQuery,
   EmailTemplateQuery,
@@ -128,6 +129,72 @@ export const queryKeys = {
     list: (query: Partial<PlacementQuery>) => ['placements', 'list', query] as const,
     stats: (query: Partial<PlacementQuery>) => ['placements', 'stats', query] as const,
     detail: (id: string) => ['placements', 'detail', id] as const,
+    commissions: (id: string) => ['placements', 'commissions', id] as const,
+  },
+
+  deals: {
+    all: ['deals'] as const,
+    list: (query: Partial<DealQuery>) => ['deals', 'list', query] as const,
+    summary: (query: Partial<DealQuery>) => ['deals', 'summary', query] as const,
+  },
+
+  exchangeRates: {
+    all: ['exchange-rates'] as const,
+    list: (query: Record<string, unknown>) => ['exchange-rates', 'list', query] as const,
+  },
+
+  emailOptOuts: {
+    all: ['email-opt-outs'] as const,
+    list: (query: Record<string, unknown>) => ['email-opt-outs', 'list', query] as const,
+  },
+
+  dashboards: {
+    all: ['dashboards'] as const,
+    list: ['dashboards', 'list'] as const,
+    home: ['dashboards', 'home'] as const,
+    detail: (id: string) => ['dashboards', 'detail', id] as const,
+  },
+
+  metrics: {
+    all: ['metrics'] as const,
+    catalogue: ['metrics', 'catalogue'] as const,
+    query: (query: Record<string, unknown>) => ['metrics', 'query', query] as const,
+    records: (metricId: string, query: Record<string, unknown>) =>
+      ['metrics', 'records', metricId, query] as const,
+  },
+
+  goals: {
+    all: ['goals'] as const,
+    list: (query: Record<string, unknown>) => ['goals', 'list', query] as const,
+    metrics: ['goals', 'metrics'] as const,
+  },
+
+  savedReports: {
+    all: ['saved-reports'] as const,
+    list: ['saved-reports', 'list'] as const,
+    detail: (id: string) => ['saved-reports', 'detail', id] as const,
+    run: (id: string) => ['saved-reports', 'run', id] as const,
+  },
+
+  builder: {
+    catalogue: ['report-builder', 'catalogue'] as const,
+  },
+
+  exports: {
+    all: ['exports'] as const,
+    list: ['exports', 'list'] as const,
+  },
+
+  reportSchedules: {
+    all: ['report-schedules'] as const,
+    list: ['report-schedules', 'list'] as const,
+    deliveries: (id: string) => ['report-schedules', 'deliveries', id] as const,
+  },
+
+  reports: {
+    all: ['reports'] as const,
+    list: ['reports', 'list'] as const,
+    run: (key: string, query: Record<string, unknown>) => ['reports', 'run', key, query] as const,
   },
 
   candidates: {

@@ -82,7 +82,10 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   async asSystem<T>(work: () => Promise<T>): Promise<T> {
     const current = requestContext.get();
     if (!current) {
-      return requestContext.run(createRequestContext({ bypassTenant: true }), work);
+      // Await inside the scope: a bare Prisma query is a lazy thenable, and
+      // returning it unawaited would run it after the system scope has closed
+      // (workers have no ambient context, so this is their path).
+      return requestContext.run(createRequestContext({ bypassTenant: true }), async () => work());
     }
 
     const previous = current.bypassTenant;

@@ -30,11 +30,14 @@ DECLARE
     'candidate_lists', 'candidate_list_members',
     'rejection_reasons', 'tenant_sequences',
     'applications', 'stage_history', 'interviews', 'interview_interviewers',
-    'offers', 'placements',
+    'offers', 'placements', 'commission_splits',
     'activities', 'tasks', 'notes', 'attachments', 'tags', 'tag_links',
     'email_templates', 'email_messages', 'notifications',
     'custom_fields', 'custom_field_values', 'saved_searches', 'import_jobs',
     'import_templates', 'bulk_operations',
+    'deals', 'exchange_rates', 'email_opt_outs', 'metric_daily', 'metric_rollup_state',
+    'dashboards', 'dashboard_role_defaults', 'goals', 'saved_reports',
+    'export_jobs', 'report_schedules', 'report_deliveries',
     'audit_logs', 'candidate_embeddings'
   ];
   policy_predicate text := '"tenantId" IS NOT NULL AND "tenantId" = current_setting(''app.tenant_id'', true)';

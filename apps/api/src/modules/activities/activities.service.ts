@@ -14,6 +14,7 @@ import { AuditService } from '@/common/audit/audit.service';
 import { ForbiddenError, NotFoundError, ValidationError } from '@/common/errors/domain-errors';
 import { requestContext } from '@/common/request-context';
 import { PrismaService } from '@/infra/prisma/prisma.service';
+import { MetricsInvalidationService } from '@/modules/metrics/metrics-invalidation.service';
 
 type ActivityRow = Prisma.ActivityGetPayload<Record<string, never>>;
 
@@ -30,6 +31,7 @@ export class ActivitiesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly invalidation: MetricsInvalidationService,
   ) {}
 
   async list(query: ActivityQuery): Promise<Paginated<ActivityItem>> {
@@ -78,6 +80,9 @@ export class ActivitiesService {
       },
     });
 
+    // A back-dated activity lands in a day the rollups may already cover.
+    await this.invalidation.touch(tenantId, [created.occurredAt]);
+
     await this.audit.record({
       action: 'CREATE',
       entity: 'Activity',
@@ -92,7 +97,7 @@ export class ActivitiesService {
   async update(activityId: string, input: UpdateActivityRequest): Promise<ActivityItem> {
     const existing = await this.prisma.client.activity.findFirst({
       where: { id: activityId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, occurredAt: true },
     });
     if (!existing) throw new NotFoundError('Activity', activityId);
 
@@ -110,6 +115,8 @@ export class ActivitiesService {
       },
     });
 
+    await this.invalidation.touch(updated.tenantId, [existing.occurredAt, updated.occurredAt]);
+
     await this.audit.record({
       action: 'UPDATE',
       entity: 'Activity',
@@ -124,14 +131,15 @@ export class ActivitiesService {
   async remove(activityId: string): Promise<{ deleted: true }> {
     const existing = await this.prisma.client.activity.findFirst({
       where: { id: activityId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, occurredAt: true },
     });
     if (!existing) throw new NotFoundError('Activity', activityId);
 
-    await this.prisma.client.activity.update({
+    const removed = await this.prisma.client.activity.update({
       where: { id: activityId },
       data: { deletedAt: new Date(), updatedById: requestContext.userId ?? null },
     });
+    await this.invalidation.touch(removed.tenantId, [existing.occurredAt]);
 
     await this.audit.record({
       action: 'DELETE',

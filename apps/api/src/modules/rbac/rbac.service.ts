@@ -1,6 +1,12 @@
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 
-import { ALL_PERMISSION_KEYS, PERMISSIONS, type PermissionKey } from '@talentflow/types';
+import {
+  ALL_PERMISSION_KEYS,
+  PERMISSIONS,
+  ROLE_PERMISSION_TEMPLATES,
+  type PermissionKey,
+  type RoleKey,
+} from '@talentflow/types';
 
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { RedisService } from '@/infra/redis/redis.service';
@@ -47,7 +53,55 @@ export class RbacService implements OnApplicationBootstrap {
       skipDuplicates: true,
     });
 
+    // A catalogue that was non-empty before this boot belongs to a deployment
+    // with live workspaces: their built-in roles must pick the new keys up.
+    if (known.size > 0) {
+      await this.grantNewKeysToSystemRoles(missing.map((permission) => permission.key));
+    }
+
     return missing.length;
+  }
+
+  /**
+   * Grants keys that just entered the catalogue to every tenant's **system**
+   * roles, following the role templates. Only freshly created keys are granted,
+   * so a key an admin deliberately removed from a built-in role is never
+   * re-added; custom roles are left alone. Idempotent (`skipDuplicates`).
+   */
+  async grantNewKeysToSystemRoles(keys: readonly string[]): Promise<number> {
+    if (keys.length === 0) return 0;
+
+    return this.prisma.asSystem(async () => {
+      const permissions = await this.prisma.client.permission.findMany({
+        where: { key: { in: [...keys] } },
+        select: { id: true, key: true },
+      });
+      const idByKey = new Map(permissions.map((permission) => [permission.key, permission.id]));
+
+      const roles = await this.prisma.client.role.findMany({
+        where: { isSystem: true, deletedAt: null, key: { not: null } },
+        select: { id: true, tenantId: true, key: true },
+      });
+
+      const rows = roles.flatMap((role) => {
+        const template = ROLE_PERMISSION_TEMPLATES[role.key as RoleKey] as readonly string[];
+        return keys
+          .filter((key) => template.includes(key))
+          .map((key) => idByKey.get(key))
+          .filter((id): id is string => Boolean(id))
+          .map((permissionId) => ({ tenantId: role.tenantId, roleId: role.id, permissionId }));
+      });
+
+      if (rows.length === 0) return 0;
+      const result = await this.prisma.client.rolePermission.createMany({
+        data: rows,
+        skipDuplicates: true,
+      });
+      // Cached permission sets expire within PERMISSION_CACHE_TTL_SECONDS.
+      this.logger.log(`Granted ${result.count} new permission(s) to built-in roles`);
+
+      return result.count;
+    });
   }
 
   /**

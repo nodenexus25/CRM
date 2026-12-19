@@ -61,10 +61,29 @@ const workspaceFormSchema = z.object({
     showLogoOnSubmissions: z.boolean(),
     hideCandidateContactOnSubmission: z.boolean(),
     emailSignature: optionalText(2000, 'Email signature'),
+    fiscalYearStartMonth: z.coerce.number().int().min(1).max(12),
+    hoursPerWeek: z.coerce.number({ message: 'Enter a number of hours' }).min(1, 'At least 1 hour').max(80, 'At most 80 hours'),
+    defaultBurdenPercent: z.coerce.number({ message: 'Enter a percentage' }).min(0, 'Cannot be negative').max(100, 'At most 100%'),
+    emailTracking: z.boolean(),
   }),
 });
 
 type WorkspaceFormValues = z.infer<typeof workspaceFormSchema>;
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
 
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'AUD', 'CAD', 'SGD', 'AED', 'ZAR', 'NZD'] as const;
 
@@ -131,6 +150,10 @@ export default function WorkspaceSettingsPage() {
         showLogoOnSubmissions: true,
         hideCandidateContactOnSubmission: true,
         emailSignature: '',
+        fiscalYearStartMonth: 1,
+        hoursPerWeek: 40,
+        defaultBurdenPercent: 0,
+        emailTracking: false,
       },
     },
   });
@@ -163,6 +186,10 @@ export default function WorkspaceSettingsPage() {
         showLogoOnSubmissions: settings.showLogoOnSubmissions ?? true,
         hideCandidateContactOnSubmission: settings.hideCandidateContactOnSubmission ?? true,
         emailSignature: settings.emailSignature ?? '',
+        fiscalYearStartMonth: settings.fiscalYearStartMonth ?? 1,
+        hoursPerWeek: settings.hoursPerWeek ?? 40,
+        defaultBurdenPercent: settings.defaultBurdenPercent ?? 0,
+        emailTracking: settings.emailTracking ?? false,
       },
     });
   }, [form, workspace.data]);
@@ -219,6 +246,8 @@ export default function WorkspaceSettingsPage() {
   const brandColor = form.watch('brandColor');
   const showLogo = form.watch('settings.showLogoOnSubmissions');
   const maskContact = form.watch('settings.hideCandidateContactOnSubmission');
+  const emailTracking = form.watch('settings.emailTracking');
+  const settingsErrors = form.formState.errors.settings;
   const timezone = form.watch('settings.timezone');
   const currency = form.watch('settings.currency');
 
@@ -292,6 +321,7 @@ export default function WorkspaceSettingsPage() {
                 <TabsTrigger value="locale">Locale</TabsTrigger>
                 <TabsTrigger value="company">Company</TabsTrigger>
                 <TabsTrigger value="submissions">Submissions</TabsTrigger>
+                <TabsTrigger value="reporting">Reporting</TabsTrigger>
               </TabsList>
 
               <TabsContent value="brand" className="space-y-6">
@@ -447,6 +477,96 @@ export default function WorkspaceSettingsPage() {
                         </SelectContent>
                       </Select>
                     </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="reporting" className="space-y-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Reporting calendar</CardTitle>
+                    <CardDescription>
+                      How dashboards, reports and goals divide time and value contract revenue. Changing
+                      these rebuilds the stored daily totals overnight.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid gap-4 sm:grid-cols-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ws-fiscal-start">Fiscal year starts in</Label>
+                      <Select
+                        value={String(form.watch('settings.fiscalYearStartMonth'))}
+                        onValueChange={(value) =>
+                          form.setValue('settings.fiscalYearStartMonth', Number(value), { shouldDirty: true })
+                        }
+                      >
+                        <SelectTrigger id="ws-fiscal-start">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {MONTH_NAMES.map((month, index) => (
+                            <SelectItem key={month} value={String(index + 1)}>
+                              {month}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ws-hours">Hours per week</Label>
+                      <Input
+                        id="ws-hours"
+                        type="number"
+                        min={1}
+                        max={80}
+                        step="0.5"
+                        inputMode="decimal"
+                        aria-invalid={Boolean(settingsErrors?.hoursPerWeek)}
+                        {...form.register('settings.hoursPerWeek')}
+                      />
+                      <p className="text-2xs text-muted-foreground">Turns hourly contract rates into weekly revenue.</p>
+                      {settingsErrors?.hoursPerWeek ? (
+                        <p className="text-xs text-destructive">{settingsErrors.hoursPerWeek.message}</p>
+                      ) : null}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ws-burden">Default burden %</Label>
+                      <Input
+                        id="ws-burden"
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="0.1"
+                        inputMode="decimal"
+                        aria-invalid={Boolean(settingsErrors?.defaultBurdenPercent)}
+                        {...form.register('settings.defaultBurdenPercent')}
+                      />
+                      <p className="text-2xs text-muted-foreground">
+                        Employer cost on contractor pay, used unless a placement sets its own.
+                      </p>
+                      {settingsErrors?.defaultBurdenPercent ? (
+                        <p className="text-xs text-destructive">{settingsErrors.defaultBurdenPercent.message}</p>
+                      ) : null}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Email engagement</CardTitle>
+                    <CardDescription>
+                      Applies to email sent after the change; earlier messages stay as they were sent.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <ToggleRow
+                      id="ws-email-tracking"
+                      label="Track opens and clicks"
+                      description="Adds an invisible image and rewrites links so opens and clicks are counted, and adds an unsubscribe link to every message."
+                      checked={emailTracking}
+                      onChange={(checked) =>
+                        form.setValue('settings.emailTracking', checked, { shouldDirty: true })
+                      }
+                    />
                   </CardContent>
                 </Card>
               </TabsContent>

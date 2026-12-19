@@ -10,6 +10,10 @@ export const QUEUE_NAMES = {
   import: 'import',
   bulk: 'bulk',
   taskReminder: 'task-reminder',
+  metrics: 'metrics',
+  exports: 'exports',
+  reports: 'reports',
+  goals: 'goals',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -75,3 +79,24 @@ export interface BulkOperationJob {
   /** The operator who requested the run; `null` for system-initiated runs. */
   userId: string | null;
 }
+
+/**
+ * Metrics rollup work. `refresh` and `backfill` carry tenant-local day keys
+ * (`YYYY-MM-DD`, `to` exclusive); `nightly` recomputes the trailing window for
+ * every tenant.
+ */
+export type MetricsJob =
+  | { kind: 'refresh'; tenantId: string; from: string; to: string }
+  | { kind: 'backfill'; tenantId: string; from: string; to: string }
+  | { kind: 'nightly' };
+
+/** Goal notifications: the hourly at-risk / period-end check. */
+export type GoalsJob = { kind: 'check' };
+
+/** Background report exports (Phase 4, Module 6). */
+export type ExportsJob = { kind: 'run'; tenantId: string; exportId: string } | { kind: 'sweep' };
+
+/** Scheduled report deliveries (Phase 4, Module 6). */
+export type ReportsJob =
+  | { kind: 'sweep' }
+  | { kind: 'deliver'; tenantId: string; scheduleId: string; trigger: 'schedule' | 'manual'; dueAt: string };

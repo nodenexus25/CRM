@@ -119,12 +119,20 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] [`PHASE-3-VERIFICATION.md`](./PHASE-3-VERIFICATION.md) complete
 
 ## Phase 4 — Dashboards & Reports
-- [ ] Recruiter dashboard (my jobs, my submissions, tasks today)
-- [ ] Manager dashboard (team performance)
-- [ ] Admin dashboard (company KPIs)
-- [ ] Reports: submissions/interviews/placements per recruiter & per client
-- [ ] Time-to-fill, pipeline conversion funnel, source effectiveness, revenue/margin
-- [ ] Date-range filters + CSV export
+- [x] Recruiter dashboard (my jobs, my submissions, tasks today)
+- [x] Manager dashboard (team performance)
+- [x] Admin dashboard (company KPIs)
+- [x] Reports: submissions/interviews/placements per recruiter & per client
+- [x] Time-to-fill, pipeline conversion funnel, source effectiveness, revenue/margin
+- [x] Date-range filters + CSV export
+- [x] Revenue & BD primitives: deals, commission splits, exchange rates, email tracking
+- [x] Metrics layer: one catalogue, daily rollups, cached queries, drill-down to records
+- [x] Account Manager and Executive dashboards; custom dashboards published to roles and teams; TV mode
+- [x] 15 standard reports with comparison, saved filters and CSV / Excel / PDF export
+- [x] Goals & targets with pace, bulk assignment, copy forward and at-risk notifications
+- [x] Custom report builder (whitelisted fields, scoped, saved / shared / pinned)
+- [x] Background exports (up to 50 000 rows, 7-day links) and scheduled report emails
+- [x] 12-month demo history, load seed and performance check (`perf:check`)
 
 ## Phase 5 — SaaS & Billing
 - [ ] Plans (Starter, Growth, Pro, Enterprise) with feature flags + limits (users, jobs, AI credits, storage)

@@ -16,7 +16,16 @@ export type MailTemplate =
   | 'invite'
   | 'welcome'
   | 'password-changed'
-  | 'task-reminder';
+  | 'task-reminder'
+  | 'goal-update'
+  | 'report-delivery'
+  | 'export-ready';
+
+export interface MailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+}
 
 export interface SendMailInput {
   to: string | string[];
@@ -24,6 +33,8 @@ export interface SendMailInput {
   template: MailTemplate;
   context?: Record<string, unknown>;
   replyTo?: string;
+  /** Sent inline only (never through the email queue: Redis is no place for files). */
+  attachments?: MailAttachment[];
 }
 
 /**
@@ -39,6 +50,8 @@ export interface SendRawMailInput {
   text: string;
   html?: string;
   replyTo?: string;
+  /** Extra headers, e.g. `List-Unsubscribe` on tracked messages. */
+  headers?: Record<string, string>;
 }
 
 const TEMPLATE_DIR = join(__dirname, 'templates');
@@ -93,6 +106,11 @@ export class MailerService {
         subject: input.subject,
         html,
         replyTo: input.replyTo,
+        attachments: input.attachments?.map((attachment) => ({
+          filename: attachment.filename,
+          content: attachment.content,
+          contentType: attachment.contentType,
+        })),
       });
     } catch (error) {
       this.logger.error(
@@ -119,6 +137,7 @@ export class MailerService {
         text: input.text,
         html: input.html,
         replyTo: input.replyTo,
+        headers: input.headers,
       });
     } catch (error) {
       this.logger.error(

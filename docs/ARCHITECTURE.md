@@ -177,11 +177,21 @@ prisma.$extends({
 **Layer 3 — Postgres Row Level Security.** `prisma/rls.sql` enables RLS on every
 tenant-owned table with policy `USING ("tenantId" = current_setting('app.tenant_id', true))`.
 The policy fails closed: when `app.tenant_id` is unset the setting returns `NULL` and no
-row ever matches. The API sets `app.tenant_id` per transaction via
-`select set_config('app.tenant_id', $1, true)`. This is defence-in-depth: even a raw
-`$queryRaw` or a bug in layer 2 cannot cross tenants. `prisma/apply-rls.ts` applies the
-policies and then reports whether the connecting role is actually bound by them
-(table owner / `BYPASSRLS` / superuser roles are **not**).
+row ever matches. `prisma/apply-rls.ts` applies the policies and then reports whether the
+connecting role is actually bound by them (table owner / `BYPASSRLS` / superuser roles are
+**not**).
+
+> **Correction (Phase 4).** Earlier versions of this document said the API sets
+> `app.tenant_id` on every transaction. It does not. The API connects as the role in
+> `DATABASE_URL` (`talentflow`, the table owner), which RLS does not bind, so in the running
+> app **layers 1 and 2 enforce isolation**, together with an explicit `"tenantId"` predicate
+> in every raw SQL statement (metrics facts, rollups, report builder). Layer 3 is real and
+> verified (`apply-rls.ts` checks the restricted `RLS_APP_ROLE`, and the e2e database runs it),
+> but it only binds sessions that connect as that role. The one place the API sets
+> `app.tenant_id` today is the custom report builder (§6b), which runs its compiled SQL in a
+> transaction with `set_config('app.tenant_id', …, true)` and a `statement_timeout`.
+> Switching the API's runtime connection to `RLS_APP_ROLE` (with `set_config` per
+> transaction) is tracked as a Phase 5 hardening item.
 
 ### 4.3 Tenant resolution
 1. Authenticated `user.tenantId` (default).
@@ -313,6 +323,57 @@ the audit interceptor.
 **My Day** (`GET /tasks/my-day`) is a read model, not a table: the caller's unfinished tasks due
 in the current **UTC** day, their overdue backlog (top 20), today's interviews they sit on, and
 counts (`open`, `inProgress`, `dueToday`, `overdue`, `completedToday`).
+
+---
+
+## 6b. Reporting layer (Phase 4)
+
+**268 endpoints across 43 controllers** after Phase 4 (Phase 3: 196 / 29).
+
+| Area | Controllers | Notes |
+|---|---|---|
+| Revenue & BD | `deals` (6), `exchange-rates` (3), placement commission splits, email tracking (`t`: pixel, click, unsubscribe; opt-outs) | Amounts are stored per record currency; reports convert with the month's rate (latest earlier month, else 1.0) |
+| Metrics | `metrics` (5): catalogue, query, records (drill-down), rollup coverage, backfill | One catalogue in `packages/types/src/metrics.ts` drives every number; see [`METRICS.md`](./METRICS.md) |
+| Dashboards | `dashboards` (9) | Four system dashboards plus custom ones on a 12-column grid; publish to roles/teams |
+| Reports | `reports` (3), `report-builder` + `saved-reports` (13) | 15 standard reports over the metrics layer; a whitelisted custom builder |
+| Goals | `goals` (8) | Pace against a linear expected-to-date; hourly at-risk / period-end notifier |
+| Delivery | `exports` (5), `report-schedules` (9) | Background exports and emailed schedules |
+
+**Metrics layer.** `MetricsService.evaluate()` answers any set of catalogue metrics for a
+range, comparison, grouping and scope. Additive metrics read daily rollups
+(`metric_rollups`, built by the `metrics` queue: nightly trailing-90-day refresh plus on-demand
+backfills); the rest are computed live from fact SQL. Results are cached in Redis under a
+per-tenant version key (`metrics:ver:{tenantId}`) that every relevant write bumps. Scope
+(`own` / `team` / `tenant`) is resolved from `report:view_*` permissions at query time, never
+stored.
+
+**Custom report builder** (`modules/report-builder`). A definition (entity, columns, filters,
+grouping, measures, sort) is validated against `BUILDER_CATALOGUE`; the compiler
+(`compile.ts`) emits SQL whose identifiers come only from the registry (`registry.ts`) and
+whose values are always bound. Every base table and join carries a `"tenantId"` predicate,
+soft-deleted rows are excluded, and the runner's scope is applied as
+`attribution = ANY(scopeUserIds)` (plus the owner column for `_own` record permissions).
+Sensitive fields (`revenue`, `pii`) need `report:revenue` / `candidate:view_pii` or the run is
+refused with 403. Runs execute in a transaction with `statement_timeout` (15 s on screen, longer
+for exports) and `app.tenant_id` set; screens return up to 1 000 rows, direct downloads 5 000,
+background exports 50 000.
+
+**Exports & schedules** (`modules/report-delivery`). Workers never act with more access than
+a person: `ActAsService` loads the user (must be active), resolves their permissions **at run
+time** through `RbacService`, and runs the work inside a request context built exactly like an
+HTTP request's. Background exports run as the requester (queue `exports`), store the file in
+MinIO for 7 days (hourly sweep deletes expired files) and notify per the `export_ready`
+preference; downloads are 5-minute signed links. Schedules (queue `reports`, 5-minute sweep)
+run as their **owner**, claim each due slot with a conditional update on `nextRunAt` before
+sending, compute the next slot on the schedule's own wall clock (`nextScheduleRun`, DST-safe),
+send one email per recipient with the file attached (linked above 8 MB), honour the
+`report_delivery` preference for workspace users, skip empty reports when asked, and pause
+themselves when the owner is deactivated. Recipients outside the workspace need
+`report:schedule_external` and are written to the audit log.
+
+`PrismaService.asSystem()` awaits its work inside the system scope (a bare Prisma query is a
+lazy thenable; returning it unawaited ran it after the scope closed). Workers, which have no
+ambient request context, rely on this.
 
 ---
 

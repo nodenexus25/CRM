@@ -191,49 +191,54 @@ commit `Phase 4 / Module N: …`. `pnpm build` and `pnpm test:e2e` are never run
 7. `[x]` Playwright cold-compile flake: `e2e/global-setup.ts` warms `/login`, `/signup` and
    `/dashboard` (cold `/dashboard` compile measured at ~7 s) + 45 s post-auth URL waits.
 
-### Module 1a — revenue & BD primitives `[ ]`
+### Module 1a — revenue & BD primitives `[x]`
 Deals (CRUD + `/deals`), commission splits (placement panel), exchange rates (Settings →
 Currency), email tracking (pixel, click, unsubscribe, bounce stub, tenant toggle).
 
-### Module 1 — Metrics layer `[ ]`
+### Module 1 — Metrics layer `[x]`
 `packages/types/src/metrics.ts` catalogue (id, label, description, formula, kind, unit, entity,
 date field, attribution, dimensions, filters, permission, sensitive) + API `metrics` module
 (fact registry, live engine, rollup engine, scope resolver, currency converter, cache) +
 `GET /metrics/query`, `GET /metrics/:id/records` (drill-down), `POST /metrics/backfill`.
 Catalogue (≈55 metrics) — see `docs/METRICS.md` for formulas.
 
-### Module 2 — Role dashboards `[ ]`
+### Module 2 — Role dashboards `[x]`
 Widget renderer (KPI, trend, bar, funnel, leaderboard, donut, table, list), four system
 dashboards (Recruiter, Recruiter Manager, Account Manager, Executive), global filters, drill-down
 drawer + list-page deep links, custom dashboards on `react-grid-layout`, publish to roles/teams,
 role defaults, TV mode.
 
-### Module 3 — Standard reports `[ ]`
+### Module 3 — Standard reports `[x]`
 `/reports` library of the 15 reports, each a declarative definition over the metrics layer (+
 record tables where needed): filters, chart + table, totals, comparison, drill-down, saved
 filters, CSV/XLSX/PDF export. Client scorecard PDF excludes rates/margin by default.
 
-### Module 4 — Goals & targets `[ ]`
+### Module 4 — Goals & targets `[x]`
 Goals per user/team per period on countable metrics; bulk assign to role/team; copy forward;
 pace (`on_track` ≥ 100 % of expected-to-date, `at_risk` ≥ 75 %, else `behind`); mid-period
 at-risk + period-end notifications; Settings → Goals.
 
-### Module 5 — Custom report builder `[ ]`
+### Module 5 — Custom report builder `[x]`
 Whitelisted field registry → parameterised SQL (identifiers only from the registry, values bound),
 tenant predicate on every joined table, scope at query time, sensitive fields behind permissions,
 `statement_timeout`, 1k-row screen / 50k-row export limits; save/duplicate/share/pin.
 
-### Module 6 — Exports & scheduled reports `[ ]`
+### Module 6 — Exports & scheduled reports `[x]`
 CSV/XLSX (exceljs)/PDF (renderer) for every report and builder result; large exports via BullMQ
 with progress + notification + 7-day expiring MinIO links; schedules (daily/weekly/monthly in the
 scheduler's timezone), internal recipients by default, audited external recipients, skip-if-empty,
 pause/resume, run now, delivery history.
+*Deviations:* direct (synchronous) downloads of custom reports stop at 5 000 rows so a request
+never holds a connection for minutes; the background export goes to 50 000. Schedules cover
+standard and saved reports (an unsaved builder draft has nothing stable to schedule). Files
+over 8 MB are linked (7-day signed URL) rather than attached.
 
-### Module 7 — Seed, performance, docs `[ ]`
+### Module 7 — Seed, performance, docs `[x]`
 12 months of history, goals, dashboards, saved reports, a schedule, rollup backfill; load tenant
 (100k candidates / 300k applications / 50k submissions / 20k interviews / 5k placements over 3
 years); targets — dashboard < 1.5 s cold / 300 ms cached, reports < 2 s for 12 months, 50k-row XLSX
 < 60 s; `METRICS.md`, `ARCHITECTURE.md`, `PHASE-4-VERIFICATION.md`, tag `v0.4.0`.
+*Status:* all targets met (`METRICS.md` §8). The `v0.4.0` tag is left for the release owner.
 
 ---
 

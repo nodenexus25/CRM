@@ -34,5 +34,8 @@ process.env.THROTTLE_AUTH_LIMIT = '1000000';
 process.env.THROTTLE_TTL = '60';
 process.env.THROTTLE_AUTH_TTL = '60';
 
+// The bounce webhook refuses every call until a shared secret is configured.
+process.env.EMAIL_WEBHOOK_SECRET = 'e2e-webhook-secret-value';
+
 process.env.LOG_LEVEL = 'silent';
 process.env.PRISMA_LOG = 'false';

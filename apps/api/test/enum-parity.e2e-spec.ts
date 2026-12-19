@@ -2,6 +2,8 @@ import { $Enums } from '@prisma/client';
 import {
   bulkOperationStatusSchema,
   bulkOperationTypeSchema,
+  commissionRoleSchema,
+  dealStageSchema,
   jobStatusSchema,
   resumeParseStatusSchema,
   roleKeySchema,
@@ -37,6 +39,8 @@ describe('Enum parity: Prisma ↔ @talentflow/types', () => {
     ['SkillProficiency', skillProficiencySchema, $Enums.SkillProficiency],
     ['BulkOperationType', bulkOperationTypeSchema, $Enums.BulkOperationType],
     ['BulkOperationStatus', bulkOperationStatusSchema, $Enums.BulkOperationStatus],
+    ['DealStage', dealStageSchema, $Enums.DealStage],
+    ['CommissionRole', commissionRoleSchema, $Enums.CommissionRole],
   ];
 
   it.each(cases)('%s matches the Prisma enum exactly', (_name, schema, enumeration) => {

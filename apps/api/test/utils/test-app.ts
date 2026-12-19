@@ -10,6 +10,8 @@ import { requestContextMiddleware } from '@/common/middleware/request-context.mi
 import type { AppConfig } from '@/config/configuration';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 
+import { flushTestRedis } from './db';
+
 export interface TestApp {
   app: NestExpressApplication;
   prisma: PrismaService;
@@ -30,6 +32,11 @@ export interface TestApp {
  * mock of it.
  */
 export async function createTestApp(): Promise<TestApp> {
+  // Jobs left in the test Redis by an earlier suite (or an earlier run) would
+  // otherwise be picked up by this app's workers the moment they start, and
+  // run against data the first reset is about to truncate.
+  await flushTestRedis();
+
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
 
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });

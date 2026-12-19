@@ -15,6 +15,7 @@ import { AuditService } from '@/common/audit/audit.service';
 import { ForbiddenError, NotFoundError } from '@/common/errors/domain-errors';
 import { requestContext } from '@/common/request-context';
 import { PrismaService } from '@/infra/prisma/prisma.service';
+import { MetricsInvalidationService } from '@/modules/metrics/metrics-invalidation.service';
 import { computeMargin } from '@/modules/offers/offers.service';
 
 /**
@@ -34,6 +35,7 @@ const PLACEMENT_EDITABLE_FIELDS = [
   'recruiterId',
   'notes',
   'invoiceRef',
+  'burdenPercent',
 ] as const;
 
 const PLACEMENT_INCLUDE = {
@@ -68,6 +70,7 @@ export class PlacementsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly invalidation: MetricsInvalidationService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -179,7 +182,14 @@ export class PlacementsService {
       }
     }
 
-    await this.prisma.client.placement.update({ where: { id }, data });
+    const updated = await this.prisma.client.placement.update({ where: { id }, data });
+    // Rates, dates and attribution all feed money metrics across the whole
+    // active span, before and after the edit.
+    await this.invalidation.touchRange(
+      placement.tenantId,
+      minDate(placement.startDate, updated.startDate, placement.createdAt),
+      maxDate(placement.endDate, updated.endDate),
+    );
 
     await this.audit.record({
       action: statusChanged ? 'STATUS_CHANGE' : 'UPDATE',
@@ -195,10 +205,15 @@ export class PlacementsService {
     const userId = requireUser();
     await this.loadRow(id);
 
-    await this.prisma.client.placement.update({
+    const removed = await this.prisma.client.placement.update({
       where: { id },
       data: { deletedAt: new Date(), updatedById: userId },
     });
+    await this.invalidation.touchRange(
+      removed.tenantId,
+      removed.startDate ?? removed.createdAt,
+      removed.endDate,
+    );
 
     await this.audit.record({
       action: 'DELETE',
@@ -338,7 +353,10 @@ function toPlacementListItem(
     guaranteeDays: row.guaranteeDays,
     notes: row.notes,
     invoiceRef: row.invoiceRef,
-    margin: showMargin && hasMargin ? { marginCents, marginPercentage } : null,
+    margin:
+      showMargin && (hasMargin || row.burdenPercent !== null)
+        ? { marginCents, marginPercentage, burdenPercent: toNumber(row.burdenPercent) }
+        : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -359,6 +377,17 @@ function buildOrderBy(query: PlacementQuery): Prisma.PlacementOrderByWithRelatio
 /** Prisma hands decimals back as `Decimal`; the wire contract is a number. */
 function toNumber(value: Prisma.Decimal | null): number | null {
   return value === null ? null : value.toNumber();
+}
+
+function minDate(...dates: (Date | null)[]): Date {
+  const times = dates.filter((date): date is Date => date !== null).map((date) => date.getTime());
+  return new Date(Math.min(...times));
+}
+
+/** Latest of the dates, or `null` (open-ended) when any of them is open-ended. */
+function maxDate(...dates: (Date | null)[]): Date | null {
+  if (dates.some((date) => date === null)) return null;
+  return new Date(Math.max(...(dates as Date[]).map((date) => date.getTime())));
 }
 
 function canViewMargin(): boolean {

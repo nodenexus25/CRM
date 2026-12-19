@@ -101,3 +101,18 @@ export class ApiError extends Error {
     );
   }
 }
+
+/**
+ * One readable sentence for an inline error: the first field message of a
+ * domain validation failure (`details.fieldErrors`), else the error message.
+ */
+export function describeApiError(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  if (error instanceof ApiError) {
+    const details = error.details as { fieldErrors?: Record<string, unknown> } | undefined;
+    const first = details?.fieldErrors ? Object.values(details.fieldErrors).flat()[0] : undefined;
+    if (typeof first === 'string') return first;
+    if (error.issues[0]) return error.issues[0].message;
+    return error.message;
+  }
+  return error instanceof Error ? error.message : fallback;
+}

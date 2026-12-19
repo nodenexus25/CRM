@@ -18,6 +18,7 @@
     "prisma:reset": "dotenv -e ../../.env -- prisma migrate reset --force",
     "prisma:seed": "dotenv -e ../../.env -- prisma db seed",
     "prisma:seed:load": "dotenv -e ../../.env -- tsx prisma/seed-load.ts",
+    "perf:check": "dotenv -e ../../.env -- tsx prisma/perf-check.ts",
     "prisma:studio": "dotenv -e ../../.env -- prisma studio",
     "prisma:rls": "dotenv -e ../../.env -- tsx prisma/apply-rls.ts",
     "clean": "rimraf dist .turbo coverage"

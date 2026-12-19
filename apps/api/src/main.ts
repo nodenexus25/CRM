@@ -67,7 +67,8 @@ async function bootstrap(): Promise<void> {
       'X-Tenant-Id',
       REQUEST_ID_HEADER,
     ],
-    exposedHeaders: [REQUEST_ID_HEADER],
+    // Report exports name their file; the browser can only read it if exposed.
+    exposedHeaders: [REQUEST_ID_HEADER, 'Content-Disposition'],
     maxAge: 86_400,
   });
 

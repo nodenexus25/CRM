@@ -26,12 +26,20 @@ import { AuthModule } from '@/modules/auth/auth.module';
 import { BulkOperationsModule } from '@/modules/bulk-operations/bulk-operations.module';
 import { CandidateListsModule } from '@/modules/candidate-lists/candidate-lists.module';
 import { CandidatesModule } from '@/modules/candidates/candidates.module';
+import { DashboardsModule } from '@/modules/dashboards/dashboards.module';
+import { DealsModule } from '@/modules/deals/deals.module';
+import { ReportsModule } from '@/modules/reports/reports.module';
+import { GoalsModule } from '@/modules/goals/goals.module';
+import { ReportBuilderModule } from '@/modules/report-builder/report-builder.module';
+import { ReportDeliveryModule } from '@/modules/report-delivery/report-delivery.module';
+import { ExchangeRatesModule } from '@/modules/exchange-rates/exchange-rates.module';
 import { ClientsModule } from '@/modules/clients/clients.module';
 import { EmailModule } from '@/modules/email/email.module';
 import { HealthModule } from '@/modules/health/health.module';
 import { ImportsModule } from '@/modules/imports/imports.module';
 import { InterviewsModule } from '@/modules/interviews/interviews.module';
 import { JobsModule } from '@/modules/jobs/jobs.module';
+import { MetricsModule } from '@/modules/metrics/metrics.module';
 import { NotesModule } from '@/modules/notes/notes.module';
 import { NotificationsModule } from '@/modules/notifications/notifications.module';
 import { OffersModule } from '@/modules/offers/offers.module';
@@ -81,6 +89,7 @@ import { UsersModule } from '@/modules/users/users.module';
     StorageModule,
     PdfModule,
     AuditModule,
+    MetricsModule,
 
     // Feature modules.
     AuthModule,
@@ -108,6 +117,13 @@ import { UsersModule } from '@/modules/users/users.module';
     SavedViewsModule,
     BulkOperationsModule,
     ImportsModule,
+    DealsModule,
+    DashboardsModule,
+    ReportsModule,
+    GoalsModule,
+    ReportBuilderModule,
+    ReportDeliveryModule,
+    ExchangeRatesModule,
     HealthModule,
   ],
   providers: [

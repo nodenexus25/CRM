@@ -275,7 +275,54 @@ export interface EmailMessageItem {
   jobId: string | null;
   sentAt: string | null;
   deliveredAt: string | null;
+  /** Engagement, populated only when the workspace has email tracking on. */
+  tracked: boolean;
+  openedAt: string | null;
+  clickedAt: string | null;
+  bouncedAt: string | null;
+  openCount: number;
+  clickCount: number;
   createdBy: { id: string; fullName: string; avatarUrl: string | null } | null;
   createdAt: string;
   updatedAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Tracking, opt-outs and bounces (Phase 4)
+// ---------------------------------------------------------------------------
+
+export const EMAIL_OPT_OUT_SOURCES = ['UNSUBSCRIBE', 'BOUNCE', 'MANUAL'] as const;
+export const emailOptOutSourceSchema = z.enum(EMAIL_OPT_OUT_SOURCES);
+export type EmailOptOutSource = z.infer<typeof emailOptOutSourceSchema>;
+
+export const emailOptOutQuerySchema = paginationQuerySchema.extend({
+  source: emailOptOutSourceSchema.optional(),
+});
+export type EmailOptOutQuery = z.infer<typeof emailOptOutQuerySchema>;
+
+export const createEmailOptOutSchema = z.object({
+  email: emailSchema,
+  reason: z.string().trim().max(400).optional(),
+});
+export type CreateEmailOptOutRequest = z.infer<typeof createEmailOptOutSchema>;
+
+export interface EmailOptOutItem {
+  id: string;
+  email: string;
+  source: EmailOptOutSource;
+  reason: string | null;
+  createdAt: string;
+}
+
+/**
+ * Provider-neutral bounce notification. A real provider adapter (SES, SendGrid,
+ * Postmark) maps its payload onto this shape before calling the service.
+ */
+export const bounceWebhookSchema = z.object({
+  /** Our `EmailMessage.id`, or the provider's message id. */
+  messageId: z.string().trim().min(1).max(200),
+  email: emailSchema,
+  type: z.enum(['hard', 'soft', 'complaint']).default('hard'),
+  reason: z.string().trim().max(1000).optional(),
+});
+export type BounceWebhookRequest = z.infer<typeof bounceWebhookSchema>;

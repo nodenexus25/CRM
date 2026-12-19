@@ -48,6 +48,7 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'InterviewInterviewer',
   'Offer',
   'Placement',
+  'CommissionSplit',
   // Pipeline configuration
   'RejectionReason',
   'TenantSequence',
@@ -69,6 +70,24 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'ImportJob',
   'ImportTemplate',
   'BulkOperation',
+  // Business development & reporting money (Phase 4)
+  'Deal',
+  'ExchangeRate',
+  'EmailOptOut',
+  // Metrics rollups
+  'MetricDaily',
+  'MetricRollupState',
+  // Dashboards (Phase 4)
+  'Dashboard',
+  'DashboardRoleDefault',
+  // Goals (Phase 4)
+  'Goal',
+  // Custom reports (Phase 4)
+  'SavedReport',
+  // Exports & schedules (Phase 4)
+  'ExportJob',
+  'ReportSchedule',
+  'ReportDelivery',
   // Governance
   'AuditLog',
   // AI

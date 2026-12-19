@@ -620,3 +620,51 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   PERMISSION_CHANGE: 'Permission change',
   STATUS_CHANGE: 'Status change',
 };
+
+// ---------------------------------------------------------------------------
+// Business development & commissions (Phase 4)
+// ---------------------------------------------------------------------------
+
+export const dealStageSchema = z.enum([
+  'LEAD',
+  'QUALIFIED',
+  'PROPOSAL',
+  'NEGOTIATION',
+  'WON',
+  'LOST',
+]);
+export type DealStage = z.infer<typeof dealStageSchema>;
+export const DEAL_STAGE_LABELS: Record<DealStage, string> = {
+  LEAD: 'Lead',
+  QUALIFIED: 'Qualified',
+  PROPOSAL: 'Proposal',
+  NEGOTIATION: 'Negotiation',
+  WON: 'Won',
+  LOST: 'Lost',
+};
+/** Default win probability (%) per stage, used when a deal does not set its own. */
+export const DEAL_STAGE_PROBABILITY: Record<DealStage, number> = {
+  LEAD: 10,
+  QUALIFIED: 25,
+  PROPOSAL: 50,
+  NEGOTIATION: 75,
+  WON: 100,
+  LOST: 0,
+};
+export const OPEN_DEAL_STAGES: readonly DealStage[] = ['LEAD', 'QUALIFIED', 'PROPOSAL', 'NEGOTIATION'];
+
+export const commissionRoleSchema = z.enum([
+  'RECRUITER',
+  'ACCOUNT_MANAGER',
+  'SOURCER',
+  'BUSINESS_DEVELOPER',
+  'OTHER',
+]);
+export type CommissionRole = z.infer<typeof commissionRoleSchema>;
+export const COMMISSION_ROLE_LABELS: Record<CommissionRole, string> = {
+  RECRUITER: 'Recruiter',
+  ACCOUNT_MANAGER: 'Account manager',
+  SOURCER: 'Sourcer',
+  BUSINESS_DEVELOPER: 'Business developer',
+  OTHER: 'Other',
+};

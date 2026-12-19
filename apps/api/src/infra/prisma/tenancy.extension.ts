@@ -23,6 +23,42 @@ const WHERE_OPERATIONS = new Set<string>([
   'groupBy',
 ]);
 
+/** Operations that change rows — reported to write listeners after they succeed. */
+const WRITE_OPERATIONS = new Set<string>([
+  'create',
+  'createMany',
+  'createManyAndReturn',
+  'update',
+  'updateMany',
+  'upsert',
+  'delete',
+  'deleteMany',
+]);
+
+export type TenantWriteListener = (model: string, tenantId: string) => void;
+const writeListeners = new Set<TenantWriteListener>();
+
+/**
+ * Subscribes to successful writes on tenant-scoped models. Used by the metrics
+ * layer to invalidate cached aggregates; listeners must be cheap and must not
+ * throw (errors are swallowed so a listener can never fail a write).
+ */
+export function onTenantWrite(listener: TenantWriteListener): () => void {
+  writeListeners.add(listener);
+  return () => writeListeners.delete(listener);
+}
+
+function notifyWrite(model: string, operation: string, tenantId: string | undefined): void {
+  if (!tenantId || !WRITE_OPERATIONS.has(operation) || writeListeners.size === 0) return;
+  for (const listener of writeListeners) {
+    try {
+      listener(model, tenantId);
+    } catch {
+      // A listener failure must never surface as a failed write.
+    }
+  }
+}
+
 /** Operations that write new rows and therefore need `tenantId` in `data`. */
 const CREATE_OPERATIONS = new Set<string>(['create', 'createMany', 'createManyAndReturn']);
 
@@ -86,7 +122,11 @@ export const tenancyExtension = Prisma.defineExtension({
 
         const context = requestContext.get();
         if (context?.bypassTenant) {
-          return query(args);
+          const result = await query(args);
+          // System writes name their tenant in the payload, when they have one.
+          const payload = (args as ArgsBag | undefined)?.data as ArgsBag | undefined;
+          notifyWrite(model, operation, typeof payload?.tenantId === 'string' ? payload.tenantId : undefined);
+          return result;
         }
 
         const tenantId = context?.tenantId;
@@ -95,7 +135,9 @@ export const tenancyExtension = Prisma.defineExtension({
         }
 
         const scoped = scopeArgs(operation, args, tenantId);
-        return query(scoped as typeof args);
+        const result = await query(scoped as typeof args);
+        notifyWrite(model, operation, tenantId);
+        return result;
       },
     },
   },

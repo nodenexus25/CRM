@@ -26,6 +26,7 @@ import {
 } from '@/common/errors/domain-errors';
 import { requestContext } from '@/common/request-context';
 import { PrismaService } from '@/infra/prisma/prisma.service';
+import { MetricsInvalidationService } from '@/modules/metrics/metrics-invalidation.service';
 import type { TenantScopedClient } from '@/infra/prisma/tenancy.extension';
 import { PipelineService } from '@/modules/pipeline/pipeline.service';
 
@@ -123,6 +124,7 @@ export class InterviewsService {
     private readonly prisma: PrismaService,
     private readonly pipeline: PipelineService,
     private readonly audit: AuditService,
+    private readonly invalidation: MetricsInvalidationService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -368,6 +370,9 @@ export class InterviewsService {
         });
       }
     });
+
+    // "Completed" interviews are bucketed on their (possibly past) start.
+    await this.invalidation.touch(tenantId, [existing.scheduledStart, data.scheduledStart as Date | undefined]);
 
     await this.audit.record({
       action: 'UPDATE',

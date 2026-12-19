@@ -38,9 +38,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { CommissionSplitEditor } from '@/components/placements/commission-split-editor';
 import { api } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { queryKeys } from '@/lib/query-keys';
+import { useSession } from '@/providers/session-provider';
 
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'INR', 'AUD', 'CAD', 'SGD', 'AED', 'ZAR', 'NZD'] as const;
 
@@ -58,6 +60,7 @@ const placementFormSchema = z.object({
   fee: z.string().trim().optional(),
   feePercentage: z.string().trim().optional(),
   guaranteeDays: z.string().trim().optional(),
+  burdenPercent: z.string().trim().optional(),
   recruiterId: z.string().trim().optional(),
   invoiceRef: z.string().trim().max(120).optional(),
   notes: z.string().trim().max(4000).optional(),
@@ -76,6 +79,7 @@ const EMPTY_VALUES: PlacementFormValues = {
   fee: '',
   feePercentage: '',
   guaranteeDays: '',
+  burdenPercent: '',
   recruiterId: NO_RECRUITER,
   invoiceRef: '',
   notes: '',
@@ -118,6 +122,8 @@ function defaultsFromPlacement(placement: PlacementListItem): PlacementFormValue
     fee: toMajorString(placement.feeCents),
     feePercentage: placement.feePercentage === null ? '' : String(placement.feePercentage),
     guaranteeDays: placement.guaranteeDays === null ? '' : String(placement.guaranteeDays),
+    burdenPercent:
+      placement.margin?.burdenPercent == null ? '' : String(placement.margin.burdenPercent),
     recruiterId: placement.recruiter?.id ?? NO_RECRUITER,
     invoiceRef: placement.invoiceRef ?? '',
     notes: placement.notes ?? '',
@@ -133,6 +139,9 @@ interface PlacementDialogProps {
 /** Edit a placement's terms or lifecycle; the API recomputes the margin. */
 export function PlacementDialog({ placement, open, onOpenChange }: PlacementDialogProps) {
   const queryClient = useQueryClient();
+  const { has } = useSession();
+  // Burden only matters to gross margin, so it is edited by those who see it.
+  const canEditBurden = has('placement:view_margin');
 
   const form = useForm<PlacementFormValues>({
     resolver: zodResolver(placementFormSchema),
@@ -166,6 +175,7 @@ export function PlacementDialog({ placement, open, onOpenChange }: PlacementDial
         feeCents: toCents(values.fee),
         feePercentage: toNumber(values.feePercentage),
         guaranteeDays: toNumber(values.guaranteeDays),
+        ...(canEditBurden ? { burdenPercent: toNumber(values.burdenPercent) } : {}),
         recruiterId: !values.recruiterId || values.recruiterId === NO_RECRUITER ? null : values.recruiterId,
         invoiceRef: values.invoiceRef || null,
         notes: values.notes || null,
@@ -302,7 +312,7 @@ export function PlacementDialog({ placement, open, onOpenChange }: PlacementDial
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className={canEditBurden ? 'grid gap-4 sm:grid-cols-4' : 'grid gap-4 sm:grid-cols-3'}>
             <div className="space-y-1.5">
               <Label htmlFor="placement-fee">Fee</Label>
               <Input
@@ -337,6 +347,25 @@ export function PlacementDialog({ placement, open, onOpenChange }: PlacementDial
                 {...form.register('guaranteeDays')}
               />
             </div>
+            {canEditBurden ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="placement-burden">Burden %</Label>
+                <Input
+                  id="placement-burden"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="Workspace default"
+                  aria-describedby="placement-burden-hint"
+                  {...form.register('burdenPercent')}
+                />
+                <p id="placement-burden-hint" className="text-2xs text-muted-foreground">
+                  Employer cost on contractor pay
+                </p>
+              </div>
+            ) : null}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -386,6 +415,8 @@ export function PlacementDialog({ placement, open, onOpenChange }: PlacementDial
             </Button>
           </DialogFooter>
         </form>
+
+        {placement && open ? <CommissionSplitEditor placementId={placement.id} /> : null}
       </DialogContent>
     </Dialog>
   );
