@@ -99,7 +99,13 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
  * reported by `assertTenantModelCoverage` so a new model cannot be added without
  * an explicit isolation decision.
  */
-export const PLATFORM_MODELS: ReadonlySet<string> = new Set(['Plan', 'Tenant', 'Permission']);
+export const PLATFORM_MODELS: ReadonlySet<string> = new Set([
+  'Plan',
+  'Tenant',
+  'Permission',
+  // Super-admin operations view of permanently failed jobs (all workspaces).
+  'DeadLetterJob',
+]);
 
 /**
  * Fails fast when a Prisma model exists that is neither tenant-scoped nor an

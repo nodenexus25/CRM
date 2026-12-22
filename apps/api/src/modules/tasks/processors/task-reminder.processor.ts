@@ -3,6 +3,7 @@ import { Logger, type OnModuleInit } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 
 import { QUEUE_NAMES, type TaskReminderJob } from '@/infra/queue/queue.constants';
+import { WorkerFailureService } from '@/infra/queue/worker-failure.service';
 
 import { TaskRemindersService } from '../task-reminders.service';
 
@@ -25,6 +26,7 @@ export class TaskReminderProcessor extends WorkerHost implements OnModuleInit {
   constructor(
     private readonly reminders: TaskRemindersService,
     @InjectQueue(QUEUE_NAMES.taskReminder) private readonly queue: Queue<TaskReminderJob>,
+    private readonly failures: WorkerFailureService,
   ) {
     super();
   }
@@ -54,12 +56,15 @@ export class TaskReminderProcessor extends WorkerHost implements OnModuleInit {
     this.logger.debug(`Reminder job ${job.id} for task ${data.taskId}: ${outcome}`);
   }
 
-  /**
-   * Without a listener, a worker-level error (Redis blip, a job key vanishing
-   * mid-flight) is an unhandled `error` event — which Node treats as fatal.
-   */
+  /** Worker-level faults; unhandled, Node would treat the `error` event as fatal. */
   @OnWorkerEvent('error')
   onError(error: Error): void {
-    this.logger.warn(`Reminder worker error: ${error.message}`);
+    this.failures.onWorkerError(QUEUE_NAMES.taskReminder, error);
+  }
+
+  /** Logs each failed attempt; the last one is dead-lettered for super admins. */
+  @OnWorkerEvent('failed')
+  onFailed(job: Job | undefined, error: Error): Promise<void> {
+    return this.failures.onJobFailed(QUEUE_NAMES.taskReminder, job, error);
   }
 }

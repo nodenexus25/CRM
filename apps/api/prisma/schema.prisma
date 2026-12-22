@@ -2824,3 +2824,27 @@ model ReportDelivery {
   @@index([tenantId, scheduleId, startedAt])
   @@map("report_deliveries")
 }
+
+/// A background job that failed permanently (out of retries). Platform-level:
+/// only super admins read it, across workspaces, so it carries `tenantId` as a
+/// plain reference rather than a scoped relation. Never stores the job payload
+/// or the raw error — `errorMessage` is redacted before it is written.
+model DeadLetterJob {
+  id           String    @id @default(cuid())
+  queue        String
+  jobId        String
+  jobName      String
+  tenantId     String?
+  attemptsMade Int
+  maxAttempts  Int
+  errorName    String
+  errorMessage String
+  failedAt     DateTime  @default(now())
+  resolvedAt   DateTime?
+  resolvedById String?
+
+  @@unique([queue, jobId])
+  @@index([resolvedAt, failedAt])
+  @@index([tenantId])
+  @@map("dead_letter_jobs")
+}

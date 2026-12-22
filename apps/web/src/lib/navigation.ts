@@ -15,6 +15,7 @@ import {
   MailX,
   type LucideIcon,
   Settings2,
+  ServerCrash,
   ShieldCheck,
   Target,
   Trophy,
@@ -32,6 +33,8 @@ export interface NavItem {
   permissions?: readonly string[];
   /** Phase this surface ships in — later phases render a "coming soon" screen. */
   phase?: number;
+  /** Platform super admins only; no workspace permission unlocks it. */
+  superAdminOnly?: boolean;
 }
 
 export interface NavSection {
@@ -193,7 +196,21 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       },
     ],
   },
+  {
+    label: 'Platform',
+    items: [{ label: 'Failed jobs', href: '/admin/failed-jobs', icon: ServerCrash, superAdminOnly: true }],
+  },
 ] as const;
+
+/** Whether the current user may see a nav item (sidebar and Cmd+K share this). */
+export function canSeeNavItem(
+  item: NavItem,
+  has: (permission: string) => boolean,
+  isSuperAdmin: boolean,
+): boolean {
+  if (item.superAdminOnly) return isSuperAdmin;
+  return !item.permissions?.length || item.permissions.some((permission) => has(permission));
+}
 
 export const NAV_ITEMS: readonly NavItem[] = NAV_SECTIONS.flatMap((section) => section.items);
 

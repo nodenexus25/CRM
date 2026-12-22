@@ -20,6 +20,7 @@ const PROTECTED_PREFIXES = [
   '/reports',
   '/goals',
   '/tv',
+  '/admin',
 ] as const;
 
 /** Signed-in users are bounced away from these. */

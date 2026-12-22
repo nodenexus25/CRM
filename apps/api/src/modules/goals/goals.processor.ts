@@ -3,6 +3,7 @@ import { Logger, type OnModuleInit } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 
 import { QUEUE_NAMES, type GoalsJob } from '@/infra/queue/queue.constants';
+import { WorkerFailureService } from '@/infra/queue/worker-failure.service';
 
 import { GoalNotifierService } from './goal-notifier.service';
 
@@ -20,6 +21,7 @@ export class GoalsProcessor extends WorkerHost implements OnModuleInit {
   constructor(
     private readonly notifier: GoalNotifierService,
     @InjectQueue(QUEUE_NAMES.goals) private readonly queue: Queue<GoalsJob>,
+    private readonly failures: WorkerFailureService,
   ) {
     super();
   }
@@ -46,8 +48,15 @@ export class GoalsProcessor extends WorkerHost implements OnModuleInit {
     return result;
   }
 
+  /** Worker-level faults; unhandled, Node would treat the `error` event as fatal. */
   @OnWorkerEvent('error')
   onError(error: Error): void {
-    this.logger.warn(`Goals worker error: ${error.message}`);
+    this.failures.onWorkerError(QUEUE_NAMES.goals, error);
+  }
+
+  /** Logs each failed attempt; the last one is dead-lettered for super admins. */
+  @OnWorkerEvent('failed')
+  onFailed(job: Job | undefined, error: Error): Promise<void> {
+    return this.failures.onJobFailed(QUEUE_NAMES.goals, job, error);
   }
 }

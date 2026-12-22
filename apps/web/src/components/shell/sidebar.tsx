@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { NAV_SECTIONS, type NavItem } from '@/lib/navigation';
+import { canSeeNavItem, NAV_SECTIONS, type NavItem } from '@/lib/navigation';
 import { useSession } from '@/providers/session-provider';
 
 interface SidebarProps {
@@ -25,13 +25,12 @@ interface SidebarProps {
 
 export function Sidebar({ collapsed = false, onToggleCollapse, onNavigate, className }: SidebarProps) {
   const pathname = usePathname();
-  const { has } = useSession();
+  const { has, user } = useSession();
+  const isSuperAdmin = Boolean(user?.isSuperAdmin);
 
   const sections = NAV_SECTIONS.map((section) => ({
     ...section,
-    items: section.items.filter(
-      (item) => !item.permissions?.length || item.permissions.some((permission) => has(permission)),
-    ),
+    items: section.items.filter((item) => canSeeNavItem(item, has, isSuperAdmin)),
   })).filter((section) => section.items.length > 0);
 
   return (

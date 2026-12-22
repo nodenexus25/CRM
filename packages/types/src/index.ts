@@ -40,3 +40,4 @@ export * from './reports';
 export * from './goal';
 export * from './report-builder';
 export * from './report-delivery';
+export * from './admin';

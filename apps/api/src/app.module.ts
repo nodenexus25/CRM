@@ -21,6 +21,7 @@ import { ThrottlerRedisStorage } from '@/infra/redis/throttler-redis.storage';
 import { PdfModule } from '@/infra/pdf/pdf.module';
 import { StorageModule } from '@/infra/storage/storage.module';
 import { ActivitiesModule } from '@/modules/activities/activities.module';
+import { AdminModule } from '@/modules/admin/admin.module';
 import { ApplicationsModule } from '@/modules/applications/applications.module';
 import { AuthModule } from '@/modules/auth/auth.module';
 import { BulkOperationsModule } from '@/modules/bulk-operations/bulk-operations.module';
@@ -111,6 +112,7 @@ import { UsersModule } from '@/modules/users/users.module';
     CandidateListsModule,
     ResumesModule,
     ActivitiesModule,
+    AdminModule,
     TasksModule,
     NotesModule,
     EmailModule,

@@ -180,6 +180,11 @@ export const queryKeys = {
     catalogue: ['report-builder', 'catalogue'] as const,
   },
 
+  admin: {
+    deadLetters: (status: string, page: number) => ['admin', 'dead-letters', status, page] as const,
+    deadLettersAll: ['admin', 'dead-letters'] as const,
+  },
+
   exports: {
     all: ['exports'] as const,
     list: ['exports', 'list'] as const,

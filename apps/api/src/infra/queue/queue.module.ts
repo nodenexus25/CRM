@@ -17,6 +17,7 @@ import { TasksModule } from '@/modules/tasks/tasks.module';
 import { EmailQueueService } from './email-queue.service';
 import { EmailProcessor } from './processors/email.processor';
 import { QUEUE_NAMES } from './queue.constants';
+import { WorkerFailureService } from './worker-failure.service';
 
 /** Splits `redis://[:password@]host:port/db` into BullMQ connection options. */
 function connectionFromUrl(url: string) {
@@ -59,6 +60,7 @@ function connectionFromUrl(url: string) {
   ],
   providers: [
     EmailQueueService,
+    WorkerFailureService,
     EmailProcessor,
     EmailOutboundProcessor,
     ResumeProcessor,
@@ -66,6 +68,6 @@ function connectionFromUrl(url: string) {
     ImportProcessor,
     TaskReminderProcessor,
   ],
-  exports: [BullModule, EmailQueueService],
+  exports: [BullModule, EmailQueueService, WorkerFailureService],
 })
 export class QueueModule {}
