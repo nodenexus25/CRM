@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
 
 import { AuditModule } from '@/common/audit/audit.module';
 import { AllExceptionsFilter } from '@/common/filters/all-exceptions.filter';
@@ -63,6 +64,7 @@ import { TasksModule } from '@/modules/tasks/tasks.module';
 import { TeamsModule } from '@/modules/teams/teams.module';
 import { TenantModule } from '@/modules/tenant/tenant.module';
 import { UsersModule } from '@/modules/users/users.module';
+import { pinoOptions } from '@/runtime/logging';
 
 /**
  * Root module: infrastructure, feature modules and the global request pipeline.
@@ -76,6 +78,12 @@ import { UsersModule } from '@/modules/users/users.module';
 @Module({
   imports: [
     AppConfigModule,
+
+    // One JSON object per line in production (CloudWatch / Loki), credentials redacted (Phase 5 / Module 6).
+    LoggerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<AppConfig, true>) => pinoOptions(config.get('runtime', { infer: true })),
+    }),
 
     ThrottlerModule.forRootAsync({
       inject: [ConfigService, ThrottlerRedisStorage],

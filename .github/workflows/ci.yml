@@ -115,3 +115,60 @@ jobs:
         run: pnpm --filter @talentflow/api test:db:setup
       - name: API e2e as talentflow_app_test
         run: pnpm --filter @talentflow/api test:e2e
+
+  images:
+    name: images build (no push) · hadolint · compose config
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: checks
+    steps:
+      - uses: actions/checkout@v4
+      - name: hadolint
+        run: |
+          curl -sSfL -o hadolint https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64
+          chmod +x hadolint
+          ./hadolint --failure-threshold error docker/api.Dockerfile docker/web.Dockerfile deploy/vps/backup.Dockerfile deploy/vps/caddy.Dockerfile
+      - name: compose file is valid
+        run: |
+          cp deploy/vps/.env.example deploy/vps/.env
+          docker compose -f deploy/vps/compose.prod.yml --env-file deploy/vps/.env config --quiet
+      - uses: docker/setup-buildx-action@v3
+      - name: api image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api.Dockerfile
+          target: api
+          load: true
+          tags: talentflow-api:ci
+          cache-from: type=gha,scope=ci-api
+          cache-to: type=gha,mode=max,scope=ci-api
+      - name: web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/web.Dockerfile
+          load: true
+          tags: talentflow-web:ci
+          build-args: |
+            NEXT_PUBLIC_API_URL=https://app.example.test
+            NEXT_PUBLIC_APP_URL=https://app.example.test
+            NEXT_PUBLIC_ROOT_DOMAIN=example.test
+          cache-from: type=gha,scope=ci-web
+          cache-to: type=gha,mode=max,scope=ci-web
+      - name: api image boots far enough to validate its environment
+        run: |
+          # No database: the process must fail on config or connection, never on
+          # a missing module or a broken native dependency.
+          out=$(docker run --rm -e NODE_ENV=production talentflow-api:ci 2>&1 || true)
+          echo "$out" | tail -20
+          if echo "$out" | grep -E "Cannot find module|ERR_MODULE_NOT_FOUND|prisma.*not.*generated" ; then exit 1; fi
+          echo "$out" | grep -q "Invalid environment configuration"
+          docker run --rm --entrypoint chromium talentflow-api:ci --version
+      - name: terraform fmt + validate
+        run: |
+          curl -sSfL -o tf.zip https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip
+          unzip -q tf.zip terraform
+          ./terraform -chdir=deploy/terraform fmt -check -recursive
+          ./terraform -chdir=deploy/terraform init -backend=false -input=false
+          ./terraform -chdir=deploy/terraform validate

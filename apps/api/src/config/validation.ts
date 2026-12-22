@@ -1,6 +1,17 @@
 import { z } from 'zod';
 
 /**
+ * A `true` / `false` flag. Exactly those strings, the way `configuration.ts`
+ * reads them: `z.coerce.boolean()` would turn "false" into true, which once let
+ * `COOKIE_SECURE=false` slip past the production check below.
+ */
+const envFlag = (fallback: boolean) =>
+  z
+    .enum(['true', 'false', ''])
+    .optional()
+    .transform((value) => (value === 'true' ? true : value === 'false' ? false : fallback));
+
+/**
  * Boot-time environment contract.
  *
  * The process refuses to start when this fails, so a misconfigured deployment
@@ -28,10 +39,11 @@ export const envSchema = z
     PDF_RENDER_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(120_000).default(20_000),
     S3_ENDPOINT: z.string().trim().url().default('http://localhost:9020'),
     S3_REGION: z.string().trim().default('us-east-1'),
-    S3_ACCESS_KEY: z.string().trim().min(1).default('talentflow'),
-    S3_SECRET_KEY: z.string().trim().min(1).default('talentflow123'),
+    /** Empty (both keys) = the AWS default credential chain: the ECS task role or EC2 instance profile. */
+    S3_ACCESS_KEY: z.string().trim().default('talentflow'),
+    S3_SECRET_KEY: z.string().trim().default('talentflow123'),
     S3_BUCKET: z.string().trim().min(1).default('talentflow-files'),
-    S3_FORCE_PATH_STYLE: z.coerce.boolean().default(true),
+    S3_FORCE_PATH_STYLE: envFlag(true),
     S3_PUBLIC_URL: z.string().trim().default('http://localhost:9020'),
     S3_SIGNED_URL_TTL: z.coerce.number().int().min(60).max(86400).default(900),
 
@@ -45,11 +57,11 @@ export const envSchema = z
     ARGON2_PARALLELISM: z.coerce.number().int().min(1).max(8).default(1),
 
     COOKIE_DOMAIN: z.string().trim().default('localhost'),
-    COOKIE_SECURE: z.coerce.boolean().default(false),
+    COOKIE_SECURE: envFlag(false),
 
     SMTP_HOST: z.string().trim().default('localhost'),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1035),
-    SMTP_SECURE: z.coerce.boolean().default(false),
+    SMTP_SECURE: envFlag(false),
     SMTP_USER: z.string().trim().optional(),
     SMTP_PASSWORD: z.string().trim().optional(),
     MAIL_FROM: z.string().trim().default('TalentFlow <no-reply@talentflow.local>'),
@@ -102,6 +114,27 @@ export const envSchema = z
     /** What one AI credit / one resume parse costs us, in USD (for AI cost vs revenue). */
     AI_CREDIT_COST_USD: z.coerce.number().min(0).max(10).default(0.002),
     AI_PARSE_COST_USD: z.coerce.number().min(0).max(10).default(0.01),
+
+    // Production runtime (Phase 5 / Module 6)
+    /** `all` (default): HTTP + workers in one process; `api`: HTTP only; `worker`: queues only (+ /health). */
+    PROCESS_ROLE: z.enum(['all', 'api', 'worker']).default('all'),
+    /** Port the `worker` role answers health checks on (the API port is not exposed for workers). */
+    WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+    /** Proxies in front of the API that append to X-Forwarded-For (Caddy or the ALB = 1; a CDN in front of them = 2). */
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    /** `json` (one object per line, for CloudWatch / Loki) or `text` (Nest's console format). Defaults to json in production. */
+    LOG_FORMAT: z.enum(['json', 'text']).optional(),
+    APP_VERSION: z.string().trim().max(64).optional(),
+    SENTRY_DSN: z.string().trim().url().optional().or(z.literal('')),
+    SENTRY_ENVIRONMENT: z.string().trim().max(64).optional(),
+    SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
+    /** Cloudflare Turnstile on signup, forgot-password and the demo form; empty = off. */
+    TURNSTILE_SECRET_KEY: z.string().trim().optional(),
+    /** Amazon SES: configuration set that publishes bounces/complaints to SNS (header on every send). */
+    SES_CONFIGURATION_SET: z.string().trim().max(64).optional(),
+    /** SNS topic ARNs whose SES notifications we accept (comma-separated); empty = the SNS endpoint is off. */
+    SES_SNS_TOPIC_ARNS: z.string().trim().optional(),
 
     // Onboarding & support (Phase 5 / Module 3)
     BLOCKED_SIGNUP_DOMAINS: z.string().trim().default(''),

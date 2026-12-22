@@ -159,6 +159,7 @@ export class EmailOptOutsController {
 
   @Post('webhooks/bounce')
   @Public()
+  @AllowDuringMaintenance()
   @HttpCode(200)
   @ApiOperation({ summary: 'Provider bounce notification (shared secret in x-webhook-secret)' })
   async bounce(

@@ -402,8 +402,9 @@ export class EmailService {
           };
         }
 
+        let providerMessageId: string | null = null;
         try {
-          await this.mailer.sendRaw({
+          const sent = await this.mailer.sendRaw({
             to: record.toAddresses,
             cc: record.ccAddresses,
             bcc: record.bccAddresses,
@@ -413,13 +414,14 @@ export class EmailService {
             replyTo: record.replyTo ?? undefined,
             headers,
           });
+          providerMessageId = sent?.providerMessageId ?? null;
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
           await this.markDelivery(job.messageId, { status: 'FAILED', error: detail.slice(0, 1000) });
           throw error;
         }
 
-        await this.markDelivery(job.messageId, { status: 'SENT', sentAt: new Date(), error: null });
+        await this.markDelivery(job.messageId, { status: 'SENT', sentAt: new Date(), error: null, ...(providerMessageId ? { providerMessageId } : {}) });
       },
     );
   }

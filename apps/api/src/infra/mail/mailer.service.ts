@@ -71,6 +71,8 @@ export class MailerService {
   private readonly from: string;
   private readonly appName: string;
   private readonly appUrl: string;
+  /** SES configuration set that publishes bounces and complaints (Phase 5 / Module 6). */
+  private readonly sesConfigurationSet: string | null;
   /** Compiled templates, cached after first use. */
   private readonly cache = new Map<MailTemplate, Handlebars.TemplateDelegate>();
 
@@ -79,6 +81,7 @@ export class MailerService {
     this.from = mail.from;
     this.appName = config.get('appName', { infer: true });
     this.appUrl = config.get('appUrl', { infer: true });
+    this.sesConfigurationSet = config.get('ses', { infer: true })?.configurationSet ?? null;
 
     this.transporter = nodemailer.createTransport({
       host: mail.host,
@@ -110,6 +113,7 @@ export class MailerService {
         subject: input.subject,
         html,
         replyTo: input.replyTo,
+        headers: this.providerHeaders(),
         attachments: input.attachments?.map((attachment) => ({
           filename: attachment.filename,
           content: attachment.content,
@@ -130,9 +134,9 @@ export class MailerService {
    * Delivers a tenant-composed message. There is no template to render, so the
    * plain-text body is used as given and `html` is optional.
    */
-  async sendRaw(input: SendRawMailInput): Promise<void> {
+  async sendRaw(input: SendRawMailInput): Promise<{ providerMessageId: string | null }> {
     try {
-      await this.transporter.sendMail({
+      const info: { messageId?: string; response?: string } = await this.transporter.sendMail({
         from: this.from,
         to: input.to,
         cc: input.cc?.length ? input.cc : undefined,
@@ -141,8 +145,9 @@ export class MailerService {
         text: input.text,
         html: input.html,
         replyTo: input.replyTo,
-        headers: input.headers,
+        headers: { ...this.providerHeaders(), ...input.headers },
       });
+      return { providerMessageId: providerMessageId(info) };
     } catch (error) {
       this.logger.error(
         `Failed to send composed message to ${String(input.to)}: ${
@@ -151,6 +156,11 @@ export class MailerService {
       );
       throw new ServiceUnavailableError('We could not send that email. Please try again.', error);
     }
+  }
+
+  /** `X-SES-CONFIGURATION-SET` routes the message's bounce/complaint events to our SNS topic. */
+  private providerHeaders(): Record<string, string> | undefined {
+    return this.sesConfigurationSet ? { 'X-SES-CONFIGURATION-SET': this.sesConfigurationSet } : undefined;
   }
 
   /** Used by the health module to prove SMTP is reachable. */
@@ -171,3 +181,15 @@ export class MailerService {
     return compiled;
   }
 }
+
+/**
+ * The id the provider will quote in bounce notifications. SES's SMTP endpoint
+ * answers `250 Ok <ses-message-id>`; other servers only give us the
+ * `Message-ID` header nodemailer generated.
+ */
+export function providerMessageId(info: { messageId?: string; response?: string }): string | null {
+  const ses = /^250 Ok ([0-9a-f]{16}-[0-9a-f-]{20,}-\d{6})$/i.exec(info.response?.trim() ?? '');
+  if (ses?.[1]) return ses[1];
+  return info.messageId?.replace(/^<|>$/g, '') || null;
+}
+

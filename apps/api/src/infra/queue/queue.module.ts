@@ -19,15 +19,20 @@ import { EmailProcessor } from './processors/email.processor';
 import { QUEUE_NAMES } from './queue.constants';
 import { WorkerFailureService } from './worker-failure.service';
 
-/** Splits `redis://[:password@]host:port/db` into BullMQ connection options. */
-function connectionFromUrl(url: string) {
+/**
+ * Splits `redis[s]://[user:password@]host:port/db` into BullMQ connection
+ * options. `rediss://` turns TLS on (ElastiCache with in-transit encryption);
+ * credentials are URL-decoded, so generated passwords may contain any character.
+ */
+export function connectionFromUrl(url: string) {
   const parsed = new URL(url);
   return {
     host: parsed.hostname,
     port: Number(parsed.port || 6379),
-    password: parsed.password || undefined,
-    username: parsed.username || undefined,
+    password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
+    username: parsed.username ? decodeURIComponent(parsed.username) : undefined,
     db: parsed.pathname.length > 1 ? Number(parsed.pathname.slice(1)) : 0,
+    ...(parsed.protocol === 'rediss:' ? { tls: { servername: parsed.hostname } } : {}),
   };
 }
 

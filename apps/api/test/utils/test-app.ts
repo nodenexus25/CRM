@@ -41,6 +41,7 @@ export async function createTestApp(): Promise<TestApp> {
 
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
 
+  app.useBodyParser('text', { type: 'text/plain', limit: '256kb' });
   app.use(cookieParser());
   app.use(requestContextMiddleware);
 

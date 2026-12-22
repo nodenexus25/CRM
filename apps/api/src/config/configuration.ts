@@ -21,6 +21,18 @@ export interface AppConfig {
 
   database: { url: string; systemUrl: string };
 
+  /** Phase 5 / Module 6: process role, logs, error reporting, bot protection, SES. */
+  runtime: {
+    processRole: 'all' | 'api' | 'worker';
+    workerHealthPort: number | null;
+    trustProxyHops: number;
+    logLevel: string;
+    logFormat: 'json' | 'text';
+    version: string;
+  };
+  turnstile: { secretKey: string | null };
+  ses: { configurationSet: string | null; snsTopicArns: string[] };
+
   /** Phase 5 billing: providers, seller tax details, lifecycle windows. */
   billing: {
     fake: { enabled: boolean; webhookSecret: string };
@@ -163,6 +175,23 @@ export function configuration(): AppConfig {
     port: Number(env.PORT ?? 4000),
 
     database: { url: env.DATABASE_URL ?? '', systemUrl: env.DATABASE_SYSTEM_URL || env.DATABASE_URL || '' },
+
+    runtime: {
+      processRole: (env.PROCESS_ROLE ?? 'all') as AppConfig['runtime']['processRole'],
+      workerHealthPort: env.WORKER_HEALTH_PORT ? Number(env.WORKER_HEALTH_PORT) : null,
+      trustProxyHops: env.TRUST_PROXY_HOPS === undefined || env.TRUST_PROXY_HOPS === '' ? 1 : Number(env.TRUST_PROXY_HOPS),
+      logLevel: env.LOG_LEVEL ?? 'info',
+      logFormat: (env.LOG_FORMAT ?? (nodeEnv === 'production' ? 'json' : 'text')) as 'json' | 'text',
+      version: env.APP_VERSION || '0.1.0',
+    },
+    turnstile: { secretKey: env.TURNSTILE_SECRET_KEY || null },
+    ses: {
+      configurationSet: env.SES_CONFIGURATION_SET || null,
+      snsTopicArns: (env.SES_SNS_TOPIC_ARNS ?? '')
+        .split(',')
+        .map((arn) => arn.trim())
+        .filter(Boolean),
+    },
 
     billing: {
       // The fake provider backs local development and the test suites; it can

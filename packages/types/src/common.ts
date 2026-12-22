@@ -196,6 +196,7 @@ export const ERROR_CODES = {
   PLATFORM_SESSION_REQUIRED: 'PLATFORM_SESSION_REQUIRED',
   /** 503: the platform is in maintenance (read-only or fully closed). */
   MAINTENANCE: 'MAINTENANCE',
+  HUMAN_CHECK_FAILED: 'HUMAN_CHECK_FAILED',
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 

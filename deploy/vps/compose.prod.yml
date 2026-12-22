@@ -1,0 +1,168 @@
+# TalentFlow — single-VPS production profile (4 vCPU / 8 GB is enough to start).
+#
+#   cp deploy/vps/.env.example deploy/vps/.env   # fill it in
+#   docker compose -f deploy/vps/compose.prod.yml --env-file deploy/vps/.env up -d postgres redis
+#   docker compose -f deploy/vps/compose.prod.yml --env-file deploy/vps/.env run --rm migrate pnpm db:roles
+#   docker compose -f deploy/vps/compose.prod.yml --env-file deploy/vps/.env run --rm migrate
+#   docker compose -f deploy/vps/compose.prod.yml --env-file deploy/vps/.env up -d
+#
+# Images come from the registry the deploy workflow pushes to (IMAGE_REGISTRY,
+# IMAGE_TAG); the same images run on AWS ECS. Full runbook: docs/DEPLOYMENT.md.
+name: talentflow-prod
+
+x-app-env: &app-env
+  NODE_ENV: production
+  APP_URL: https://app.${ROOT_DOMAIN}
+  API_URL: https://app.${ROOT_DOMAIN}
+  WEB_ORIGIN: https://app.${ROOT_DOMAIN},https://*.${ROOT_DOMAIN}
+  ROOT_DOMAIN: ${ROOT_DOMAIN}
+  APP_VERSION: ${IMAGE_TAG}
+  DATABASE_URL: postgresql://talentflow_app:${DB_APP_PASSWORD}@postgres:5432/talentflow
+  DATABASE_SYSTEM_URL: postgresql://talentflow_system:${DB_SYSTEM_PASSWORD}@postgres:5432/talentflow
+  REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+  # Shared by app.<domain> and every <slug>.<domain>, so the web middleware on a
+  # workspace subdomain sees the session.
+  COOKIE_DOMAIN: .${ROOT_DOMAIN}
+  COOKIE_SECURE: 'true'
+  LOG_FORMAT: json
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+x-app: &app
+  image: ${IMAGE_REGISTRY}/talentflow-api${IMAGE_SUFFIX:-}:${IMAGE_TAG}
+  restart: unless-stopped
+  env_file: .env
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  logging:
+    driver: json-file
+    options: { max-size: 20m, max-file: '5' }
+
+services:
+  caddy:
+    build: { context: ., dockerfile: caddy.Dockerfile }
+    image: talentflow-caddy:local
+    restart: unless-stopped
+    ports: ['80:80', '443:443', '443:443/udp']
+    environment:
+      ROOT_DOMAIN: ${ROOT_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./marketing:/srv/marketing:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [web, api]
+
+  web:
+    image: ${IMAGE_REGISTRY}/talentflow-web${IMAGE_SUFFIX:-}:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      APP_URL: https://app.${ROOT_DOMAIN}
+    logging:
+      driver: json-file
+      options: { max-size: 20m, max-file: '5' }
+
+  api:
+    <<: *app
+    environment:
+      <<: *app-env
+      PROCESS_ROLE: api
+    deploy:
+      resources: { limits: { memory: 1g } }
+
+  worker:
+    <<: *app
+    environment:
+      <<: *app-env
+      PROCESS_ROLE: worker
+      WORKER_HEALTH_PORT: '4000'
+    # Chromium (PDFs) needs room to breathe.
+    shm_size: 512m
+    deploy:
+      resources: { limits: { memory: 2g } }
+
+  # One-off: migrations + RLS policies, then the policy check. Run before every
+  # release (`docker compose run --rm migrate`); never left running.
+  migrate:
+    image: ${IMAGE_REGISTRY}/talentflow-migrate${IMAGE_SUFFIX:-}:${IMAGE_TAG}
+    profiles: [tools]
+    env_file: .env
+    environment:
+      <<: *app-env
+      DATABASE_MIGRATION_URL: postgresql://talentflow_migrator:${DB_MIGRATOR_PASSWORD}@postgres:5432/talentflow
+      DATABASE_ADMIN_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/talentflow
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: talentflow
+      POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale=C'
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - max_connections=200
+      - -c
+      - wal_level=replica
+      - -c
+      - log_min_duration_statement=500
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d talentflow']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    shm_size: 256m
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # BullMQ needs noeviction; AOF keeps queued jobs across restarts.
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction', '--requirepass', '${REDIS_PASSWORD}']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  # Nightly logical backup (scripts/backup.sh) to ./backups and, when
+  # BACKUP_S3_URI is set, to S3 (or any S3-compatible store).
+  backup:
+    build: { context: ../.., dockerfile: deploy/vps/backup.Dockerfile }
+    image: talentflow-backup:local
+    restart: unless-stopped
+    environment:
+      PGURL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/talentflow
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_S3_URI: ${BACKUP_S3_URI:-}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_AT_UTC: ${BACKUP_AT_UTC:-20:30}
+      AWS_ACCESS_KEY_ID: ${BACKUP_AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${BACKUP_AWS_REGION:-ap-south-1}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  postgres-data:
+  redis-data:
+  caddy-data:
+  caddy-config:

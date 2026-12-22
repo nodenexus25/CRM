@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Job } from 'bullmq';
 
 import { PrismaService } from '@/infra/prisma/prisma.service';
+import { reportError } from '@/runtime/instrument';
 
 /** Longest redacted error message kept on a dead-letter row. */
 const MAX_MESSAGE_LENGTH = 500;
@@ -75,6 +76,7 @@ export class WorkerFailureService {
     }
 
     this.logger.error(`Job failed permanently, dead-lettered (${where}): ${error.name}: ${message}`);
+    reportError(error, { queue, job: job.name, tenantId: tenantId ?? undefined, attempts: attemptsMade });
 
     try {
       const jobId = String(job.id ?? `${job.name}-${job.timestamp}`);

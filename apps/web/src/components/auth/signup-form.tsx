@@ -14,6 +14,7 @@ import { slugify } from '@talentflow/ui';
 
 import { PasswordInput } from '@/components/auth/password-input';
 import { PasswordStrength } from '@/components/auth/password-strength';
+import { useTurnstile } from '@/components/auth/turnstile-widget';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -85,7 +86,13 @@ export function SignupForm() {
 
   const slugTaken = slugCheck.data?.available === false;
 
+  const humanCheck = useTurnstile();
+
   const onSubmit = form.handleSubmit(async (values) => {
+    if (!humanCheck.ready) {
+      form.setError('root', { type: 'client', message: 'Please complete the security check first.' });
+      return;
+    }
     if (slugTaken) {
       form.setError('workspaceSlug', { type: 'server', message: 'That workspace URL is already taken' });
       return;
@@ -99,12 +106,13 @@ export function SignupForm() {
           workspaceSlug: values.workspaceSlug || undefined,
           referralSource: 'web-signup',
         },
-        { skipAuthRetry: true },
+        { skipAuthRetry: true, headers: humanCheck.headers() },
       );
       queryClient.setQueryData(queryKeys.session, session);
       toast.success(`Workspace “${session.tenant?.name ?? values.companyName}” is ready`);
       router.replace('/onboarding');
     } catch (error) {
+      humanCheck.reset();
       form.setError('root', { type: 'server', message: applyApiError(error, form.setError) });
     }
   });
@@ -256,6 +264,8 @@ export function SignupForm() {
             <p className="text-xs text-destructive">{form.formState.errors.acceptedTerms.message}</p>
           ) : null}
         </div>
+
+        {humanCheck.widget}
 
         <Button type="submit" className="w-full" loading={submitting}>
           Create workspace

@@ -2,7 +2,10 @@
 // time (per-route rate limits are baked into decorators when controllers are
 // defined).
 import './env';
+// Second: error reporting must load before the modules it instruments.
+import { flushErrors, reportError } from './runtime/instrument';
 
+import { BullExplorer } from '@nestjs/bullmq/dist/bull.explorer';
 import { Logger, RequestMethod } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -10,17 +13,28 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { NextFunction, Request, Response } from 'express';
+import { Logger as PinoLogger } from 'nestjs-pino';
 
 import { AppModule } from './app.module';
 import { REQUEST_ID_HEADER, requestContextMiddleware } from './common/middleware/request-context.middleware';
 import type { AppConfig } from './config/configuration';
+import { IdleWorker, originMatcher, parseProcessRole, runsWorkers, servesApi } from './runtime/process-role';
 
 const SERVICE_VERSION = process.env.APP_VERSION ?? '0.1.0';
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
+  const role = parseProcessRole(process.env.PROCESS_ROLE);
+  // An `api` process builds every @Processor's worker idle: it enqueues, never consumes.
+  if (!runsWorkers(role)) BullExplorer.workerClass = IdleWorker;
+
   // `rawBody`: payment webhooks verify their HMAC over the exact bytes received.
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  // `bufferLogs`: boot messages wait for the JSON logger when it is on.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true, bufferLogs: true });
+
+  // Amazon SNS posts its JSON as `text/plain` (the SES bounce feed).
+  app.useBodyParser('text', { type: 'text/plain', limit: '256kb' });
 
   const config = app.get(ConfigService<AppConfig, true>);
   const appName = config.get('appName', { infer: true });
@@ -30,10 +44,15 @@ async function bootstrap(): Promise<void> {
   const port = config.get('port', { infer: true });
   const isProduction = config.get('isProduction', { infer: true });
   const cookie = config.get('cookie', { infer: true });
+  const runtime = config.get('runtime', { infer: true });
+  if (runtime.logFormat === 'json') app.useLogger(app.get(PinoLogger));
+  else app.flushLogs();
 
   // Behind a load balancer the client IP is in `X-Forwarded-For`; the rate
-  // limiter and the audit trail both key off it.
-  app.set('trust proxy', 1);
+  // limiter, the IP allowlist and the audit trail all key off it. Trust exactly
+  // as many hops as sit in front of us (TRUST_PROXY_HOPS): one more and a
+  // client could choose its own IP by sending the header itself.
+  app.set('trust proxy', runtime.trustProxyHops);
 
   app.use(
     helmet({
@@ -52,13 +71,23 @@ async function bootstrap(): Promise<void> {
   // guards hydrate and the Prisma extension reads.
   app.use(requestContextMiddleware);
 
+  // A worker answers its orchestrator's health check and nothing else.
+  if (!servesApi(role)) {
+    app.use((request: Request, response: Response, next: NextFunction) => {
+      if (request.path === '/health' || request.path.startsWith('/health/')) return next();
+      response.status(404).json({ statusCode: 404, code: 'NOT_FOUND', message: 'This process only runs background jobs.' });
+    });
+  }
+
+  // `WEB_ORIGIN` may hold `https://*.talentflow.app` for workspace subdomains.
   const allowedOrigins = webOrigin
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+  const isAllowedOrigin = originMatcher(webOrigin);
 
   app.enableCors({
-    origin: allowedOrigins,
+    origin: (origin, callback) => callback(null, !origin || isAllowedOrigin(origin)),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: [
@@ -66,6 +95,7 @@ async function bootstrap(): Promise<void> {
       'Authorization',
       cookie.csrfHeader,
       'X-Tenant-Id',
+      'X-Turnstile-Token',
       REQUEST_ID_HEADER,
     ],
     // Report exports name their file; the browser can only read it if exposed.
@@ -103,8 +133,11 @@ async function bootstrap(): Promise<void> {
 
   app.enableShutdownHooks();
 
-  await app.listen(port, '0.0.0.0');
+  const listenPort = !servesApi(role) && runtime.workerHealthPort ? runtime.workerHealthPort : port;
+  await app.listen(listenPort, '0.0.0.0');
 
+  logger.log(`${appName} ${role === 'all' ? 'API + workers' : role === 'api' ? 'API' : 'worker'} v${SERVICE_VERSION} on port ${listenPort}`);
+  if (!servesApi(role)) return;
   logger.log(`${appName} API v${SERVICE_VERSION} listening on ${apiUrl}/${apiPrefix}`);
   logger.log(`Allowed web origins: ${allowedOrigins.join(', ') || '(none configured)'}`);
   if (!isProduction) {
@@ -112,4 +145,10 @@ async function bootstrap(): Promise<void> {
   }
 }
 
-void bootstrap();
+bootstrap().catch(async (error: unknown) => {
+  // A boot failure (invalid env, unreachable database) must reach the logs and Sentry before exit.
+  console.error(error);
+  reportError(error, { phase: 'boot' });
+  await flushErrors();
+  process.exit(1);
+});

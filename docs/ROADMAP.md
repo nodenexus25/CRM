@@ -141,7 +141,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Module 3: self-serve onboarding: signup checks, subdomains, wizard, sample data, checklist, migration presets, tours, help widget
 - [x] Module 4: account security and compliance: 2FA, sessions, password policy + HIBP, IP allowlist, SSO stub, exports and erasure, retention, workspace deletion
 - [x] Module 5: super admin: SaaS metrics, tenants, health score, feature flags, queues, dead letters, webhooks, maintenance, announcements, platform audit
-- [ ] Module 6: production infra: Dockerfiles, Terraform (AWS ap-south-1) + single-VPS Compose/Caddy, CI/CD, backups + restore drill, observability, SES, rate limits, k6
+- [x] Module 6: production infra: Dockerfiles, Terraform (AWS ap-south-1) + single-VPS Compose/Caddy, CI/CD, backups + restore drill, observability, SES, rate limits, k6
 - [ ] Module 7: marketing site (`apps/marketing`): live pricing, comparison pages, demo form, blog/changelog, legal templates, SEO
 - [ ] Module 8: support and launch: help centre, report a problem, branded emails, launch checklist
 

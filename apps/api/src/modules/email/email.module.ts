@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { EmailOptOutsController, EmailTrackingController } from './email-tracking.controller';
 import { EmailTrackingService } from './email-tracking.service';
 import { EmailController } from './email.controller';
+import { SesWebhookController } from './ses-webhook.controller';
 import { EmailService } from './email.service';
 
 /**
@@ -14,7 +15,7 @@ import { EmailService } from './email.service';
  * lives in `QueueModule` alongside the other processors, not here.
  */
 @Module({
-  controllers: [EmailController, EmailTrackingController, EmailOptOutsController],
+  controllers: [EmailController, EmailTrackingController, EmailOptOutsController, SesWebhookController],
   providers: [EmailService, EmailTrackingService],
   exports: [EmailService, EmailTrackingService],
 })

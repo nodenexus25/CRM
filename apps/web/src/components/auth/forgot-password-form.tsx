@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 
 import { forgotPasswordSchema, type ForgotPasswordRequest } from '@talentflow/types';
 
+import { useTurnstile } from '@/components/auth/turnstile-widget';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,14 +22,22 @@ export function ForgotPasswordForm() {
     defaultValues: { email: '' },
   });
 
+  const humanCheck = useTurnstile();
+
   const onSubmit = form.handleSubmit(async (values) => {
+    if (!humanCheck.ready) {
+      form.setError('root', { type: 'client', message: 'Please complete the security check first.' });
+      return;
+    }
     try {
-      await api.post('/auth/forgot-password', values, { skipAuthRetry: true });
+      await api.post('/auth/forgot-password', values, { skipAuthRetry: true, headers: humanCheck.headers() });
+      humanCheck.reset();
       // The endpoint answers identically for known and unknown addresses, so a
       // generic confirmation is the only honest response.
       toast.success('If that address has an account, a reset link is on its way.');
       form.reset({ email: values.email });
     } catch (error) {
+      humanCheck.reset();
       form.setError('root', { type: 'server', message: applyApiError(error, form.setError) });
     }
   });
@@ -58,6 +67,8 @@ export function ForgotPasswordForm() {
           <p className="text-xs text-destructive">{form.formState.errors.email.message}</p>
         ) : null}
       </div>
+
+      {humanCheck.widget}
 
       <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>
         Send reset link

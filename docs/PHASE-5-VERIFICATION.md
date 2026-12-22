@@ -461,3 +461,107 @@ The Playwright spec has the seeded super admin enrol 2FA, get sent from `/admin`
 - Flag and maintenance caches are per API instance (30 s and 5 s). A change takes up to that long to reach every server.
 - *Open workspace* uses the existing `switch-tenant` flow. Impersonation still sends `X-Tenant-Id` per request, as in Phase 1.
 
+
+---
+
+## Module 6 — Production infrastructure (2026-12-23)
+
+### What shipped
+
+- **Images** (`docker/api.Dockerfile`, `docker/web.Dockerfile`, `.dockerignore`):
+  - api: bookworm-slim with Chromium and Noto fonts, production dependencies only (`pnpm deploy`), non-root, `tini`, `HEALTHCHECK`;
+  - a `migrate` target: `prisma migrate deploy`, then `rls.sql`, then `db:check-rls`;
+  - web: Next.js standalone (`NEXT_OUTPUT=standalone`, traced from the monorepo root). `NEXT_PUBLIC_*` are build arguments and no secret enters any image.
+- **API / worker split** (`src/runtime/process-role.ts`):
+  - `PROCESS_ROLE=all|api|worker`. In the `api` role every BullMQ worker is built idle (`IdleWorker`, `autorun: false`), so the API enqueues but never consumes.
+  - The `worker` role answers only `/health*` (on `WORKER_HEALTH_PORT`) and 404s everything else.
+- **Logs** (`src/runtime/logging.ts`, nestjs-pino): JSON in production. Each line carries `requestId`, `tenantId` and `userId`. Query strings are stripped, `/health` is not logged, and headers and secret fields are redacted (`LOG_REDACT_PATHS`).
+- **Errors** (`src/runtime/instrument.ts`, `@sentry/node` 11):
+  - on only with `SENTRY_DSN`; no user, cookie, body, query or sensitive-header collection;
+  - `scrubEvent` masks emails, credentials and card-like numbers;
+  - reported: unexpected 5xx (exception filter), permanently failed jobs (`WorkerFailureService`) and boot failures, which are flushed before exit.
+- **CORS** accepts `https://*.<domain>` entries in `WEB_ORIGIN` (one whole leading label; bad patterns throw at boot). `X-Turnstile-Token` is an allowed header.
+- **Turnstile** (`TurnstileService`, `HumanCheckGuard`, web `useTurnstile()`): signup and forgot-password require a token when `TURNSTILE_SECRET_KEY` is set. Verification is server-side, with the client IP, and fails closed (403 `HUMAN_CHECK_FAILED`). The forms reset the widget after a failure.
+- **SES deliverability:**
+  - every send carries `X-SES-CONFIGURATION-SET`, and the SES message id is parsed from `250 Ok <id>` and stored as `providerMessageId`;
+  - new `POST /email/webhooks/ses` (SNS, `text/plain`) checks `SES_SNS_TOPIC_ARNS`, verifies SNS signatures v1/v2 against a certificate fetched only from `sns.<region>.amazonaws.com` (cached a day) and confirms subscriptions;
+  - Permanent bounces and complaints suppress the address in the sending workspace; Transient bounces are recorded only;
+  - the shared-secret bounce webhook now also works during maintenance.
+- **Config fixes found on the way:**
+  - `COOKIE_SECURE`, `SMTP_SECURE` and `S3_FORCE_PATH_STYLE` were parsed with `z.coerce.boolean()`, which reads `"false"` as true, so production's "`COOKIE_SECURE` must be true" check never fired. They now accept exactly `true`/`false`.
+  - BullMQ dropped TLS for `rediss://` and did not URL-decode passwords (ElastiCache needs both).
+  - Empty `S3_ACCESS_KEY`/`S3_SECRET_KEY` now means the AWS default credential chain (ECS task role).
+  - `trust proxy` is `TRUST_PROXY_HOPS` instead of a hard-coded 1.
+- **Single VPS** (`deploy/vps`):
+  - `compose.prod.yml`: Caddy, web, api, worker, Postgres 16 + pgvector, Redis with a password, a one-off migrate, and a backup daemon;
+  - a Caddy build with Cloudflare DNS-01 (wildcard certificate) and `caddy-ratelimit`;
+  - Caddyfile: `*.<domain>` routes `/api/*` to the API and the rest to web; the apex serves the marketing site's static files (Module 7); edge rate limits; `/health` is not public;
+  - `.env.example`.
+- **AWS** (`deploy/terraform`, `ap-south-1`):
+  - network: VPC with public, private and database subnets; NAT (one, or one per AZ in production); S3 gateway endpoint;
+  - data: RDS PostgreSQL 16 (gp3, encrypted, PITR, Performance Insights, Multi-AZ and deletion protection in production); ElastiCache Redis 7 (TLS, auth token, `noeviction`, failover in production); S3 files and backups buckets (versioned, private, lifecycle rules, CORS for presigned uploads);
+  - registries and secrets: ECR (immutable tags, scan on push); one Secrets Manager secret, where Terraform generates the passwords, JWT keys, encryption key and backup passphrase and operators add provider keys;
+  - compute and edge: ECS Fargate ARM64 services web / api / worker (circuit breaker with rollback; API autoscaling on CPU); a migrate task; a nightly backup task on EventBridge Scheduler; ALB (TLS 1.3, `/health*` hidden) with an ACM apex + wildcard certificate; WAF (AWS managed rules plus per-IP limits on auth and overall, with webhooks exempt);
+  - email: SES identity (DKIM, MAIL FROM, SPF, DMARC), configuration set and SNS subscription;
+  - alarms: CloudWatch (5xx rate, p95, unhealthy API, worker down, RDS CPU and storage, Redis memory, SES bounce and complaint rates, error logs, missing backup);
+  - a **single-EC2 profile** (`profile = "ec2"`, Session Manager only, IMDSv2) against managed data;
+  - staging, production and single-EC2 tfvars.
+- **CI/CD:**
+  - `deploy.yml` builds four ARM64 images and pushes them to ECR over GitHub OIDC: `main` after green CI → staging; `v*` tags → production behind environment approval;
+  - `scripts/ecs-deploy.sh` registers task definitions, runs migrate (and stops on failure), rolls the services and waits for them to stabilise; then `/api/v1/status` is smoke-tested;
+  - `ci.yml` gains an `images` job: hadolint, `docker compose config`, both images built, the api image booted to its env check, Chromium present, and Terraform fmt + validate.
+- **Backups:**
+  - `scripts/backup.sh`: `pg_dump -Fc`, optional AES-256 (PBKDF2), SHA-256 checksum, retention, S3 upload, and a daily daemon mode;
+  - `scripts/restore-drill.sh`: newest local or S3 dump, checksum check, decrypt, restore into a scratch database, row counts against live, JSON summary with the restore time, scratch dropped.
+- **Load tests** (`perf/k6`):
+  - `recruiter-day.js`: smoke, load (100 VUs) and stress (300 VUs) profiles; one sign-in shared by every VU; dashboards, lists, profiles, search, pipelines and occasional notes; p95/p99 and error-rate thresholds;
+  - `smoke-public.js`.
+- **Docs:**
+  - new `docs/DEPLOYMENT.md` and `docs/OPERATIONS.md`: alarm runbook, maintenance, backups, restore drill log, recovery, releases, secret rotation, incidents;
+  - `SECURITY.md`: §7 rewritten for logs, Sentry, Turnstile, edge limits and the SNS webhook; §3 and §4 rows updated;
+  - `.env.example` and LAUNCH-CHECKLIST → Infrastructure.
+
+### Deviations from the plan
+
+- **Tracing goes through the Sentry SDK** (built on OpenTelemetry) via `SENTRY_TRACES_SAMPLE_RATE`. There is no separate OTLP exporter or collector. Adding one is configuration on the same OTel instrumentation when a backend (Grafana, Honeycomb) is chosen.
+- **No Sentry SDK in the web app yet.** Browser errors are not reported; server-side Next.js errors surface in the web container logs.
+- **The CloudFront → ALB hop is not built.** The marketing site is served as static files by Caddy on the VPS, and its CDN is decided with Module 7. The app goes straight to the ALB.
+- **Uptime checks and the status page are external services** (LAUNCH-CHECKLIST). The code side is `/api/v1/status`.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit: `process-role.spec.ts` (role parsing, `IdleWorker`, origin wildcards) | ✅ 6/6 |
+| Unit: `scrub.spec.ts` | ✅ 3/3 |
+| Unit: `turnstile.spec.ts` (off, pass/fail with IP, fails closed) | ✅ 3/3 |
+| Unit: `ses-notifications.spec.ts` (v1/v2 signatures, tampering, cert host, parsing, bounce mapping) | ✅ 5/5 |
+| Unit: `ses-webhook.controller.spec.ts` (records, cert cache, subscription, refusals) | ✅ 3/3 |
+| Unit: `provider-message-id.spec.ts`, `connection-from-url.spec.ts`, `validation.spec.ts` | ✅ 2/2 · 2/2 · 3/3 |
+| typecheck / lint / unit | ✅ 5/5 · 0 errors · 174/174 (28 suites) |
+| `pnpm build` | ✅ 3/3 |
+| `NEXT_OUTPUT=standalone next build` + `node apps/web/server.js` | ✅ built; `/login` answered 200 from the standalone server |
+| `bash -n` on `backup.sh`, `restore-drill.sh`, `ecs-deploy.sh`; YAML parse of `deploy.yml`, `ci.yml`, `compose.prod.yml` | ✅ |
+| `test/infrastructure.e2e-spec.ts` (6 tests) | ⏳ written, **not yet run** (Docker not running) |
+| Playwright `infrastructure.spec.ts` | ⏳ written, not yet run |
+| Docker image builds, hadolint, `terraform validate` | ⏳ not available here (Docker stopped; no terraform/hadolint). The CI `images` job runs all of them |
+| `[ext]` AWS/VPS provisioning, SES production access, Sentry, Turnstile, uptime, restore drill and k6 on staging | LAUNCH-CHECKLIST.md §Infrastructure |
+
+`test/infrastructure.e2e-spec.ts` posts real `text/plain` SNS bodies, signed with a key generated in the test (the controller's certificate fetcher is pointed at it). It covers:
+
+- a signed hard bounce: the message is marked BOUNCED and the address suppressed in the sending workspace only (the other workspace's list stays empty);
+- a transient bounce: recorded, not suppressed;
+- an unknown message id: 200 with nothing recorded;
+- refusals: forged message (403), foreign topic (403), certificate off the SNS host (403), non-SNS body (422), with nothing suppressed;
+- subscription confirmation: follows only an SNS link;
+- `/status` without a session.
+
+The Playwright spec checks the web app's security headers (no `X-Powered-By`). It sends forgot-password without a Turnstile widget (the local default), sees that signup renders without a security check, and reads the public status API.
+
+### Known limitations
+
+- The API image ships the full production dependency tree plus Chromium, so it is large (size not measured here). A slimmer runtime (prebuilt Chromium layer, pruned Prisma engines) is a later optimisation.
+- Releases on the single VPS are a restart of the changed containers, not a rolling deploy.
+- The restore drill compares row counts, not contents. Contents are covered by `pg_restore --exit-on-error` and the migrations count.
+- `SECURITY_ENCRYPTION_KEY` cannot be rotated in place (OPERATIONS.md §7).
+- Terraform, Docker builds and k6 have not run in this environment. Their first real runs are CI and staging.

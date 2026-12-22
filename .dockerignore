@@ -1,0 +1,26 @@
+# Everything the images rebuild themselves, and everything that must never be baked in.
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+**/playwright-report
+**/test-results
+**/*.log
+**/*.tsbuildinfo
+.git
+.github
+.claude
+.vscode
+.idea
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+deploy/terraform/**/.terraform
+deploy/terraform/**/*.tfstate*
+deploy/vps/.env
+deploy/vps/backups
+tmp-*.log
+gate-baseline.log

@@ -6,6 +6,7 @@ import { PasswordPolicyService } from './password-policy.service';
 import { SecurityAdminController, SecurityController } from './security.controller';
 import { SecurityPolicyService } from './security-policy.service';
 import { SessionsService } from './sessions.service';
+import { TurnstileService } from './turnstile.service';
 import { TwoFactorService } from './two-factor.service';
 
 /**
@@ -20,7 +21,7 @@ import { TwoFactorService } from './two-factor.service';
 @Global()
 @Module({
   controllers: [SecurityController, SecurityAdminController],
-  providers: [PasswordService, SecurityPolicyService, PasswordPolicyService, TwoFactorService, SessionsService],
-  exports: [PasswordService, SecurityPolicyService, PasswordPolicyService, TwoFactorService, SessionsService],
+  providers: [PasswordService, SecurityPolicyService, PasswordPolicyService, TwoFactorService, SessionsService, TurnstileService],
+  exports: [PasswordService, SecurityPolicyService, PasswordPolicyService, TwoFactorService, SessionsService, TurnstileService],
 })
 export class SecurityModule {}

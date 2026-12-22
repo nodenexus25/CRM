@@ -1,0 +1,90 @@
+# TalentFlow edge for the single-VPS profile (see docs/DEPLOYMENT.md).
+#
+#   app.{ROOT_DOMAIN}     web app + API (/api/*, /health)
+#   {slug}.{ROOT_DOMAIN}  the same web app; middleware maps the slug to a tenant
+#   {ROOT_DOMAIN}         marketing site (static files, Module 7)
+#
+# One wildcard certificate covers every subdomain; it is issued over DNS-01, so
+# CLOUDFLARE_API_TOKEN needs Zone.DNS:Edit on the zone and nothing else.
+{
+	email {$ACME_EMAIL}
+	order rate_limit before reverse_proxy
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+*.{$ROOT_DOMAIN} {
+	import common
+	tls {
+		dns cloudflare {$CLOUDFLARE_API_TOKEN}
+	}
+
+	# Edge limits are coarse and per client IP; the API applies the precise,
+	# per-route limits (login, signup, password reset) itself.
+	rate_limit {
+		zone auth {
+			match {
+				path /api/v1/auth/*
+			}
+			key {remote_host}
+			events 30
+			window 1m
+		}
+		zone api {
+			# Provider webhooks (billing, SES/SNS) arrive in bursts from a few
+			# IPs and are signature-checked; they are not limited here.
+			match {
+				path /api/*
+				not path /api/v1/billing/webhooks/* /api/v1/email/webhooks/*
+			}
+			key {remote_host}
+			events 600
+			window 1m
+		}
+	}
+
+	# Health probes stay internal: the load balancer talks to the containers.
+	respond /health* 404
+
+	handle /api/* {
+		reverse_proxy api:4000 {
+			health_uri /health
+			health_interval 15s
+		}
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+{$ROOT_DOMAIN}, www.{$ROOT_DOMAIN} {
+	import common
+	tls {
+		dns cloudflare {$CLOUDFLARE_API_TOKEN}
+	}
+	@www host www.{$ROOT_DOMAIN}
+	redir @www https://{$ROOT_DOMAIN}{uri} permanent
+
+	root * /srv/marketing
+	try_files {path} {path}.html {path}/index.html
+	file_server
+	handle_errors {
+		rewrite * /404.html
+		file_server
+	}
+}

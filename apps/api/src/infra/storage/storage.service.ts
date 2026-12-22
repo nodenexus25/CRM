@@ -56,10 +56,10 @@ export class StorageService implements OnModuleInit {
       endpoint: storage.endpoint,
       region: storage.region,
       forcePathStyle: storage.forcePathStyle,
-      credentials: {
-        accessKeyId: storage.accessKey,
-        secretAccessKey: storage.secretKey,
-      },
+      // No static keys → the SDK's default chain (task role / instance profile).
+      ...(storage.accessKey && storage.secretKey
+        ? { credentials: { accessKeyId: storage.accessKey, secretAccessKey: storage.secretKey } }
+        : {}),
     });
   }
 

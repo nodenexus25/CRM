@@ -45,6 +45,10 @@ process.env.THROTTLE_AUTH_TTL = '60';
 
 // The bounce webhook refuses every call until a shared secret is configured.
 process.env.EMAIL_WEBHOOK_SECRET = 'e2e-webhook-secret-value';
+// Module 6: the SES/SNS endpoint accepts only configured topics.
+process.env.SES_SNS_TOPIC_ARNS = 'arn:aws:sns:ap-south-1:000000000000:talentflow-e2e-ses';
+// Turnstile stays off in e2e (unit-tested with a stub fetcher).
+process.env.TURNSTILE_SECRET_KEY = '';
 
 // Billing (Phase 5): the fake provider, and a GST-registered seller in
 // Karnataka so CGST/SGST, IGST and export invoices are all exercised.

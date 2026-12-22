@@ -85,3 +85,32 @@ Code: `apps/api/src/modules/platform/*`, `apps/web/src/app/(app)/admin/*`. Desig
 - [ ] **owner** Agree when staff may suspend a workspace (abuse, legal request, fraud) and who may do it. Suspension locks every member out at once, so it needs a written reason; billing suspensions stay automatic.
 - [ ] **owner** Write the maintenance announcement template and the status-page wording (Module 6) to use with read-only and full maintenance.
 
+
+## Infrastructure
+
+Code: `docker/`, `deploy/vps/`, `deploy/terraform/`, `.github/workflows/deploy.yml`, `scripts/`, `perf/k6/`. Runbooks: `docs/DEPLOYMENT.md`, `docs/OPERATIONS.md`.
+
+- [ ] **owner** Choose the starting target: single VPS (`deploy/vps`), single EC2 + managed data (`envs/single-ec2.tfvars`) or ECS (`envs/production.tfvars`). Open the AWS account in `ap-south-1`, with billing alerts and MFA on the root user.
+- [ ] **owner** Register the domain and put its DNS on Cloudflare or Route 53. Wildcard `*.<domain>` records must be **DNS only** (not proxied) unless `TRUST_PROXY_HOPS` is raised to 2 and the CDN's ranges are trusted at the edge.
+- [ ] **eng** Create the Terraform state bucket and lock table, then apply staging. Fill the operator keys in `talentflow-staging/app`, run `db:roles` once, and release through the deploy workflow.
+- [ ] **eng** In GitHub, create the environments `staging` and `production`:
+  - variables `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `ROOT_DOMAIN`, `TURNSTILE_SITE_KEY`, `ECS_SUBNETS` and `ECS_SECURITY_GROUP`;
+  - an IAM OIDC role that trusts only this repository;
+  - required reviewers on production, which deploys from `v*` tags only.
+- [ ] **eng** Check that the CI `images` job is green: hadolint, compose config, both images build, the api image boots to its environment check, and Terraform passes fmt and validate. None of these could run in the development environment.
+- [ ] **eng** SES:
+  - verify the domain (DKIM CNAMEs, MAIL FROM MX + SPF, DMARC `p=none` from the Terraform outputs);
+  - request production access;
+  - create SMTP credentials into the app secret;
+  - confirm the SNS subscription shows *Confirmed*;
+  - send to `bounce@simulator.amazonses.com` and `complaint@simulator.amazonses.com` and see the addresses appear under Settings → Email suppressions.
+- [ ] **eng** Sentry: create the project, set `SENTRY_DSN` (and the environment), and trigger a test error (for example, stop Redis on staging) to see that events arrive scrubbed.
+- [ ] **eng** Turnstile: create the widget for `app.<domain>` and `*.<domain>`, then set `TURNSTILE_SECRET_KEY` (secret) and `TURNSTILE_SITE_KEY` (GitHub variable, rebuilds web).
+- [ ] **eng** Uptime checks on `https://app.<domain>/api/v1/status` and `/login` every minute from two regions, and the status page at `status.<domain>`. Subscribe the on-call email or chat to the `talentflow-production-alarms` SNS topic and confirm it.
+- [ ] **eng** Backups:
+  - confirm the first nightly logical backup lands in `s3://talentflow-production-backups/postgres/`;
+  - store `BACKUP_PASSPHRASE` in the company password manager;
+  - run `scripts/restore-drill.sh` on staging and record it in `OPERATIONS.md` §5. Target: RTO under 1 h.
+- [ ] **eng** Run k6 `recruiter-day.js` against staging seeded with `pnpm db:seed:load`, using `PROFILE=load` and then `PROFILE=stress`. Record p95/p99 and the error rate in `PHASE-5-VERIFICATION.md`; the thresholds in the script must pass.
+- [ ] **eng** Run Lighthouse on staging (login, candidates list, pipeline) and record the scores.
+- [ ] **owner** Write the incident-communication and personal-data breach-response plan (DPDP Act 2023): who decides, who notifies the Data Protection Board and affected customers, and how fast. Link it from `OPERATIONS.md` §8.

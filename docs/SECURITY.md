@@ -88,7 +88,7 @@ system pool too. There are two audit trails:
 | `modules/billing/billing-lifecycle.service.ts` `sweep`, `step` | hourly billing clock across all workspaces; each change is then written inside `runInTenant` |
 | `modules/billing/billing-reconcile.service.ts` `run`, `list` | nightly comparison of every paid subscription with its provider; fixes are written inside `runInTenant` |
 | `modules/auth/auth.service.ts` `login`, `verifyEmail`, `resendVerification`, `forgotPassword`, `resetPassword`, `acceptInvite` | the tenant is unknown until the email/token is resolved |
-| `modules/email/email-tracking.service.ts` `recordBounce`, `findByToken` | public webhook / tracking pixel; the token identifies the tenant |
+| `modules/email/email-tracking.service.ts` `recordBounce`, `findByToken` | public webhooks (shared-secret bounce webhook; SES via SNS, signature-verified) / tracking pixel; the message id or token identifies the tenant |
 | `modules/goals/goal-notifier.service.ts` `run` | nightly sweep over all tenants' goals; per-tenant work then runs in `runInTenant` |
 | `modules/metrics/metrics-rollup.service.ts` `nightly` | enumerates tenants for the nightly rollup |
 | `modules/metrics/metrics-settings.ts` `loadMetricsSettings` | reads `tenants.settings` (platform table) for a known tenant id from workers |
@@ -126,7 +126,7 @@ tracked for Phase 6.
 - **Sessions.** Each refresh-token family is a session: device, IP, sign-in method, last activity. Revoking one (or "sign out everywhere else", or an admin "sign out member") revokes its refresh tokens **and** marks the family in Redis (`session:revoked:{sid}`, kept for the access-token lifetime), so the 15-minute access token stops working at once instead of at expiry. Changing the password signs out every other session; a password reset signs out all of them.
 - **Workspace security policy** (`tenant_security_policies`, cached 60 s, `PUT /security/policy`, admins):
   - *Require 2FA.* Members without it get 403 `TWO_FACTOR_SETUP_REQUIRED` everywhere except their security settings and sign-out (`@AllowDuringSecuritySetup`). The admin switching it on must have 2FA already, and members cannot turn theirs off while it is required.
-  - *IP allowlist* (IPv4/IPv6 CIDR, `node:net` BlockList): checked at password sign-in, at refresh and on every request (403 `IP_NOT_ALLOWED`). A save that would exclude the admin's own address is refused. Behind a proxy the client IP comes from Express `trust proxy` (set per environment in Module 6).
+  - *IP allowlist* (IPv4/IPv6 CIDR, `node:net` BlockList): checked at password sign-in, at refresh and on every request (403 `IP_NOT_ALLOWED`). A save that would exclude the admin's own address is refused. Behind a proxy the client IP comes from Express `trust proxy`, set to exactly `TRUST_PROXY_HOPS` hops (1 behind Caddy or the ALB), so a client cannot pick its own address with a forged `X-Forwarded-For`.
   - *Passwords:* minimum length (10–128), breached-password refusal (HIBP range API with `Add-Padding`, k-anonymity: only 5 hex characters of the SHA-1 leave the server; fails open after `HIBP_TIMEOUT_MS`), refusal of passwords containing the user's name or email, optional expiry (403 `PASSWORD_EXPIRED` until changed).
   - *Session lifetime:* sign every session out after N days, however active (checked at refresh from the family's first token).
   - Impersonating platform staff are exempt from the 2FA, IP and expiry rules; their own controls are in §5a.
@@ -161,9 +161,29 @@ tracked for Phase 6.
 
 ## 7. Secrets and logging
 
-- Secrets come from the environment (AWS Secrets Manager / SSM in production; `.env` locally). `.env` is git-ignored and `gitleaks` runs in CI on every push (`.gitleaks.toml`).
-- Production boot refuses development placeholder JWT secrets, `COOKIE_SECURE=false` and a missing `DATABASE_SYSTEM_URL` (`src/config/validation.ts`).
+- Secrets come from the environment (AWS Secrets Manager / SSM in production; `.env` locally). `.env` is git-ignored and `gitleaks` runs in CI on every push (`.gitleaks.toml`). No image contains a secret; `NEXT_PUBLIC_*` build arguments are public values only (`docs/DEPLOYMENT.md` §1–2).
+- Production boot refuses development placeholder JWT secrets, `COOKIE_SECURE` other than `true`, and a missing `DATABASE_SYSTEM_URL` (`src/config/validation.ts`). Boolean variables accept exactly `true`/`false`: `z.coerce.boolean()` used to read the string `"false"` as true, which let `COOKIE_SECURE=false` past this check.
 - Logs never contain request bodies, headers, passwords, tokens, card data or candidate PII; log lines name ids, not people. Audit snapshots pass through `REDACTED_KEYS` (`src/common/interceptors/audit.interceptor.ts`), which replaces password, token and secret fields with `[redacted]`.
+- **Structured logs** (`LOG_FORMAT=json`, the production default; `src/runtime/logging.ts`):
+  - Request logs carry method, path (query string stripped: reset and invite tokens travel in links), status, duration, `requestId`, `tenantId` and `userId`.
+  - pino redacts the `authorization`, `cookie`, `set-cookie`, CSRF, Turnstile, webhook-secret and payment-signature headers, and password, token, secret and code fields (`LOG_REDACT_PATHS`, `src/runtime/scrub.ts`).
+  - `/health` probes are not logged.
+- **Error reporting** (`SENTRY_DSN`, optional; `src/runtime/instrument.ts`):
+  - Only unexpected errors are sent: 5xx responses, jobs that fail for good, boot failures.
+  - User, cookie, body, query-string and sensitive-header collection are all off.
+  - `beforeSend` runs `scrubEvent`. It replaces any value whose key looks sensitive (password, secret, token, cookie, signature, OTP, recovery code…). It also masks email addresses, `Bearer`/`Basic` credentials and card- or phone-like digit runs in messages, exception values and breadcrumbs.
+  - Tags are ids only: request id, tenant id, route.
+- **Bot protection.** Signup and forgot-password require a Cloudflare Turnstile token (`X-Turnstile-Token`, `HumanCheckGuard`) when `TURNSTILE_SECRET_KEY` is set.
+  - Verification is server-side, with the client IP, and **fails closed**: if Cloudflare is unreachable the request is refused (403 `HUMAN_CHECK_FAILED`), not let through.
+  - The per-IP auth rate limit applies on top.
+- **Edge limits.**
+  - Caddy (VPS) allows 30 requests/min per IP to `/api/v1/auth/*` and 600 requests/min to the rest of the API. AWS WAF allows 100 and 3000 per 5 minutes, plus the AWS common and known-bad-input rule sets.
+  - Signed provider webhooks are exempt; the API's Redis-backed per-route limiter applies behind both.
+- **SES/SNS webhook** (`POST /email/webhooks/ses`; `src/modules/email/ses-notifications.ts`):
+  - Only accepts topics listed in `SES_SNS_TOPIC_ARNS`.
+  - Verifies the SNS signature (v1 SHA-1 / v2 SHA-256). The certificate is fetched only from `https://sns.<region>.amazonaws.com/….pem`, without following redirects, and cached for a day.
+  - Follows a subscription link only to an SNS host.
+  - A forged or unsigned body is refused before anything is recorded.
 
 ## 8. Dependencies and supply chain
 

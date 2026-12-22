@@ -12,6 +12,8 @@ import { ZodError } from 'zod';
 
 import { ERROR_CODES, type ApiErrorBody, type ErrorCode, type NextAction } from '@talentflow/types';
 
+import { reportError } from '@/runtime/instrument';
+
 import { AppError } from '../errors/domain-errors';
 
 interface NormalisedError {
@@ -57,6 +59,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const normalised = this.normalise(exception);
 
     if (normalised.unexpected) {
+      reportError(normalised.unexpected, {
+        requestId: request.requestContext?.requestId,
+        tenantId: request.requestContext?.tenantId ?? undefined,
+        route: `${request.method} ${request.route?.path ?? request.path}`,
+      });
       this.logger.error(
         `${request.method} ${request.url} failed: ${normalised.message}`,
         normalised.unexpected instanceof Error

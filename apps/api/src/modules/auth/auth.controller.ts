@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
@@ -38,6 +38,7 @@ import {
 } from '@talentflow/types';
 
 import { AllowDuringMaintenance } from '@/common/decorators/maintenance.decorator';
+import { HumanCheckGuard } from '@/common/guards/human-check.guard';
 import { ActiveTenantId } from '@/common/decorators/active-tenant.decorator';
 import { AllowNoTenant } from '@/common/decorators/allow-no-tenant.decorator';
 import type { AuthenticatedUser } from '@/common/auth/principal';
@@ -83,6 +84,7 @@ export class AuthController {
   @AllowNoTenant()
   @AuthRateLimit()
   @Post('signup')
+  @UseGuards(HumanCheckGuard)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a workspace and its first administrator' })
   async signup(
@@ -255,6 +257,7 @@ export class AuthController {
   @AllowNoTenant()
   @AuthRateLimit()
   @Post('forgot-password')
+  @UseGuards(HumanCheckGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request a password reset link' })
   forgotPassword(

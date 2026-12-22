@@ -253,3 +253,11 @@ export class MaintenanceError extends AppError {
     super(message, { status: HttpStatus.SERVICE_UNAVAILABLE, code: ERROR_CODES.MAINTENANCE, details });
   }
 }
+
+/** Cloudflare Turnstile refused (or no token) on a bot-protected form. */
+export class HumanCheckFailedError extends AppError {
+  constructor(message = 'Please complete the "I am human" check and try again.') {
+    super(message, { status: HttpStatus.FORBIDDEN, code: ERROR_CODES.HUMAN_CHECK_FAILED });
+  }
+}
+
