@@ -21,10 +21,35 @@ const PROTECTED_PREFIXES = [
   '/goals',
   '/tv',
   '/admin',
+  '/applications',
+  '/interviews',
+  '/placements',
+  '/tasks',
+  '/search',
+  '/billing',
+  '/onboarding',
+  '/support',
 ] as const;
 
 /** Signed-in users are bounced away from these. */
-const GUEST_ONLY_ROUTES = ['/login', '/signup'] as const;
+const GUEST_ONLY_ROUTES = ['/login', '/signup', '/w'] as const;
+
+/** Sub-domains of the root domain that are not workspaces. */
+const NON_WORKSPACE_SUBDOMAINS = new Set(['www', 'app', 'api', 'status', 'help', 'docs']);
+
+/**
+ * `acme.talentflow.app` → `acme`. Only a single label directly under the root
+ * domain counts; anything else (the apex, `app.`, localhost) is no workspace.
+ */
+export function workspaceFromHost(host: string | null, rootDomain: string): string | null {
+  if (!host) return null;
+  const hostname = host.split(':')[0]!.toLowerCase();
+  const root = rootDomain.toLowerCase();
+  if (!hostname.endsWith(`.${root}`)) return null;
+  const label = hostname.slice(0, -(root.length + 1));
+  if (!label || label.includes('.') || NON_WORKSPACE_SUBDOMAINS.has(label)) return null;
+  return /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/.test(label) ? label : null;
+}
 
 function matchesPrefix(pathname: string, prefixes: readonly string[]): boolean {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
@@ -51,6 +76,22 @@ export function middleware(request: NextRequest): NextResponse {
     if (pathname !== '/dashboard') {
       url.searchParams.set('next', `${pathname}${search}`);
     }
+    return NextResponse.redirect(url);
+  }
+
+  // `{slug}.talentflow.app` serves the workspace's branded sign-in page at its
+  // root and at /login; `/w/{slug}` is the same page without wildcard DNS
+  // (local development, previews).
+  const workspace = workspaceFromHost(request.headers.get('host'), env.rootDomain);
+  if (workspace && !hasSessionCookie && (pathname === '/' || pathname === '/login')) {
+    const url = request.nextUrl.clone();
+    url.pathname = `/w/${workspace}`;
+    return NextResponse.rewrite(url);
+  }
+  if (workspace && hasSessionCookie && pathname === '/') {
+    const url = request.nextUrl.clone();
+    url.pathname = '/dashboard';
+    url.search = '';
     return NextResponse.redirect(url);
   }
 

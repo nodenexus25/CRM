@@ -52,7 +52,7 @@ export function Sidebar({ collapsed = false, onToggleCollapse, onNavigate, class
       </div>
 
       <ScrollArea className="flex-1 px-2">
-        <nav aria-label="Workspace" className="space-y-4 pb-4">
+        <nav aria-label="Workspace" data-tour="nav" className="space-y-4 pb-4">
           {sections.map((section) => (
             <div key={section.label}>
               {collapsed ? (

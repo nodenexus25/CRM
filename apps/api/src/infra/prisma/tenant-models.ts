@@ -102,6 +102,9 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'BillingDetails',
   'CouponRedemption',
   'CancellationFeedback',
+  // Onboarding & support (Phase 5 / Module 3)
+  'SampleRecord',
+  'SupportTicket',
 ]);
 
 /**

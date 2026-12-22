@@ -48,7 +48,7 @@ test('a new workspace chooses a plan, pays on the hosted page and gets an invoic
   await page.locator('#password').fill('Passw0rd!23');
   await page.locator('#acceptedTerms').click();
   await page.getByRole('button', { name: 'Create workspace' }).click();
-  await expect(page).toHaveURL(/\/dashboard/, { timeout: 45_000 });
+  await expect(page).toHaveURL(/\/onboarding/, { timeout: 45_000 });
 
   await page.goto('/settings/billing');
   const current = page.getByTestId('current-plan');

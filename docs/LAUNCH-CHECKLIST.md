@@ -48,3 +48,16 @@ page and sends signed webhooks.
 - [ ] **eng** Configure the Stripe Customer Portal (payment method update only; plan changes stay in the app).
 - [ ] **eng** Check that `BILLING_FAKE_ENABLED` is unset in staging and production. Boot refuses it in production.
 - [ ] **owner** Decide the dunning windows (`BILLING_PAST_DUE_GRACE_DAYS` = 7, `BILLING_SUSPEND_AFTER_DAYS` = 30, `BILLING_DELETE_AFTER_DAYS` = 90) and put them in the terms of service.
+
+## Onboarding & support
+
+Code: `apps/api/src/modules/onboarding/*`, `apps/web/src/components/onboarding/*`. Wildcard sub-domains are optional
+at launch: `/w/{slug}` works on any host.
+
+- [ ] **eng** Wildcard DNS `*.talentflow.app` → the web app, and a wildcard certificate (ACM, or Caddy DNS-01). Set `NEXT_PUBLIC_ROOT_DOMAIN` / `ROOT_DOMAIN`.
+- [ ] **eng** Session cookies for sub-domain sign-in: set `COOKIE_DOMAIN=.talentflow.app` so a session started on `acme.talentflow.app` also works on `app.talentflow.app`.
+- [ ] **owner** Create the support inbox (`SUPPORT_EMAIL`, default `support@talentflow.app`) and decide who triages tickets and migration requests (target: first reply within one business day, the promise shown in the app).
+- [ ] **owner** Assisted migration: name the owner, the price (free up to N records?) and the runbook (export checklist → test import → cut-over).
+- [ ] **eng** Check the migration presets against a real export from each system (Zoho Recruit, Ceipal, Manatal, JobDiva, Bullhorn). The header names follow each vendor's default export view; adjust `MIGRATION_PRESETS` in `packages/types/src/onboarding.ts` if a vendor has renamed a column.
+- [ ] **eng** Review `BLOCKED_SIGNUP_DOMAINS` monthly against signups that never verify their email.
+

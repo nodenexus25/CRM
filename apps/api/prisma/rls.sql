@@ -50,6 +50,8 @@ DECLARE
     'tenant_entitlement_overrides', 'tenant_add_ons', 'usage_events', 'usage_counters', 'usage_alerts',
     -- Phase 5: billing
     'billing_details', 'coupon_redemptions', 'cancellation_feedback',
+    -- Phase 5: onboarding & support
+    'sample_records', 'support_tickets',
     'audit_logs', 'candidate_embeddings'
   ];
   policy_predicate text := '"tenantId" IS NOT NULL AND "tenantId" = current_setting(''app.tenant_id'', true)';

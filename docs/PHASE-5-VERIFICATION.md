@@ -231,3 +231,57 @@ Module 6 measures the end-to-end effect against the p95 targets.
 - Razorpay upgrades take effect at once but are charged from the next cycle (Razorpay does not invoice the difference); the preview's "due now" is the Stripe figure.
 - Razorpay preset plan ids are assumed GST-inclusive; an INR buyer outside India (rare) would pay the GST-inclusive price.
 - The API process also runs the `billing` worker until Module 6 splits API and worker.
+
+## Module 3 — Onboarding (2026-12-24)
+
+### What shipped
+
+- **Signup checks.**
+  - Disposable mailboxes are refused with a 422 on `email`. The built-in list covers ~95 providers and their sub-domains; `BLOCKED_SIGNUP_DOMAINS` adds more and `ALLOW_DISPOSABLE_EMAIL` turns the check off locally.
+  - Reserved workspace URLs (`www`, `app`, `api`, `admin`, `status`, `help`, `w`…) are refused, skipped when a slug is derived from the company name, and reported by `check-slug` (`reason: 'reserved'`, with a suggestion).
+- **Workspace URLs.**
+  - The web middleware rewrites `{slug}.{ROOT_DOMAIN}` (`/` and `/login`) to the workspace's branded sign-in page. `/w/{slug}` serves the same page on any host (local, previews).
+  - The login sends `workspaceSlug`, so only that workspace is tried.
+  - `GET /auth/workspaces/:slug` returns name, logo and colour, or 404.
+- **Country presets** (15 countries): time zone, currency, date format, calling code, billing currency (INR for India, USD elsewhere) and the tax-id label. The wizard applies one, and the trial subscription's billing currency follows it until the first payment.
+- **Wizard** (`/onboarding`; signup lands here):
+  1. Profile: country, team size, hiring model; locale editable.
+  2. Team: invite.
+  3. Data: sample data, import with a preset, assisted migration, or start fresh.
+  - Every step is skippable. State lives in `Tenant.onboarding`; finishing sets `onboardedAt`. Members without `tenant:update` see a welcome card instead.
+- **Getting-started checklist** on the dashboard: profile, invite, client, job, candidate, submission, first email, billing details.
+  - Computed from real rows on every read, so it cannot drift.
+  - Rows from the sample load never tick an item.
+  - Dismissible.
+- **Sample data** (2 clients + contacts, 3 open jobs, 10 candidates, 11 applications across the stages, 3 tasks, 2 notes). All names are fictional and use `.example` addresses; every row carries the `sample-data` tag.
+  - Each created row is registered in `sample_records` in the same transaction.
+  - Removal deletes exactly those rows, children first. A sample row the user has built on (their candidate applied to a sample job, an interview on a sample application) is archived instead, so nothing of theirs breaks.
+  - An unexpected foreign key makes removal fall back to archiving everything.
+  - Loading counts against plan limits like any other rows.
+- **Migration presets** for Zoho Recruit, Ceipal, Manatal, JobDiva, Bullhorn and generic Excel. Each has the vendor's export steps and its column map per entity (candidates, clients, jobs, contacts).
+  - The import wizard has an "Exported from" picker, and `?preset=` opens it.
+  - Preset columns win over the generic guess; unknown headers still get the generic guess.
+- **Assisted migration and support tickets** (`SupportTicket`, `TF-000123`): `POST/GET /support/tickets`, open while read-only and while suspended.
+  - The support inbox (`SUPPORT_EMAIL`) gets every detail, with reply-to set to the requester; the requester gets a confirmation.
+  - The "Contact support" form attaches the page URL, browser and app version. Module 8's "Report a problem" reuses it.
+- **Product tours**: highlight and card, no library. The dashboard tour starts once per *user*: seen tours are stored on `User.uiState`, so another device does not replay them. Help → "Take the product tour" restarts it. Escape closes it.
+- **Help widget** in the top bar: help centre (Module 8), tour, shortcut, contact support, assisted migration, your requests (`/support`).
+- **Schema** (`20261224090000_phase5_onboarding`):
+  - `Tenant.onboarding`, `Tenant.sampleDataLoadedAt`, `User.uiState`;
+  - `sample_records` and `support_tickets`, both tenant tables in `TENANT_MODELS` and `rls.sql`.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit: `disposable-email.spec.ts` (4), `import-fields.spec.ts` (4: Bullhorn/JobDiva header maps, generic fallback, every preset column points at a real field) | ✅ |
+| typecheck / lint / unit | ✅ 5/5 · 0 errors · 110/110 |
+| `test/onboarding.e2e-spec.ts` (13 tests: disposable + reserved signup refusals, workspace branding 404, workspace-scoped login, signup → wizard state, preset applied + billing currency + completion, viewer 403 vs admin skip, checklist from real rows + cross-tenant, sample load counts + 409 + isolation, exact removal with archive of a referenced job/client, migration ticket + cross-tenant 404, validation + open while suspended, tours per user) | ⏳ written, **not yet run** (Docker not running) |
+| Playwright `onboarding.spec.ts`: signup → wizard with India preset → sample data → checklist → remove → contact support; `/w/acme-demo` branded sign-in and unknown workspace. `auth.spec.ts` / `billing.spec.ts` updated for the wizard landing. | ⏳ written, not yet run |
+| `[ext]` wildcard DNS + certificate, support inbox | LAUNCH-CHECKLIST.md §Onboarding & support |
+
+### Known limitations
+
+- Tours are steps over stable `data-tour` anchors (sidebar, search, help). Deeper in-page tours (pipeline board, submission builder) are left to the help centre articles in Module 8.
+- Migration presets map the columns that have a TalentFlow field. Vendor-specific extras (custom fields, owner names, activity history) need the assisted migration.
+

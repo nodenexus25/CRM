@@ -278,4 +278,15 @@ export const queryKeys = {
     list: (query: Partial<EmailMessageQuery>) => ['email-messages', 'list', query] as const,
     detail: (id: string) => ['email-messages', 'detail', id] as const,
   },
+
+  onboarding: {
+    all: ['onboarding'] as const,
+    state: ['onboarding', 'state'] as const,
+    uiState: ['onboarding', 'ui-state'] as const,
+  },
+
+  support: {
+    all: ['support'] as const,
+    tickets: ['support', 'tickets'] as const,
+  },
 } as const;

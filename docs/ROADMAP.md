@@ -138,7 +138,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Module 0: restricted runtime role (`talentflow_app`), migrator and audited system roles; `app.tenant_id` on every statement; RLS check in CI; `pnpm audit` high/critical cleared; gitleaks
 - [x] Module 1: versioned plan catalogue (Starter, Growth, Pro, Enterprise), entitlements and limits, usage metering, add-ons, overrides
 - [x] Module 2: `PaymentProvider` (Razorpay + Stripe), trial → checkout → seats → upgrade/downgrade → cancel, dunning, webhooks, GST invoices, Billing settings
-- [ ] Module 3: self-serve onboarding: signup checks, subdomains, wizard, sample data, checklist, migration presets, tours, help widget
+- [x] Module 3: self-serve onboarding: signup checks, subdomains, wizard, sample data, checklist, migration presets, tours, help widget
 - [ ] Module 4: account security and compliance: 2FA, sessions, password policy + HIBP, IP allowlist, SSO stub, exports and erasure, retention, workspace deletion
 - [ ] Module 5: super admin: SaaS metrics, tenants, health score, feature flags, queues, dead letters, webhooks, maintenance, announcements, platform audit
 - [ ] Module 6: production infra: Dockerfiles, Terraform (AWS ap-south-1) + single-VPS Compose/Caddy, CI/CD, backups + restore drill, observability, SES, rate limits, k6

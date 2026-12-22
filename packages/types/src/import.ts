@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { idSchema, paginationQuerySchema } from './common';
 import { importEntityTypeSchema, importStatusSchema } from './enums';
+import { migrationSourceSchema } from './onboarding';
 
 export const duplicateStrategySchema = z.enum(['SKIP', 'UPDATE', 'CREATE']);
 export type DuplicateStrategy = z.infer<typeof duplicateStrategySchema>;
@@ -160,6 +161,8 @@ export const importMappingSchema = z.object({
       defaultSource: z.string().trim().max(60).nullable().optional(),
       /** Tag applied to every imported row. */
       tag: z.string().trim().max(60).nullable().optional(),
+      /** The system the file was exported from; its column map is tried first (Phase 5). */
+      preset: migrationSourceSchema.nullable().optional(),
     })
     .default({}),
 });

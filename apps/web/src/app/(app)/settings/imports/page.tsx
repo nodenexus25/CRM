@@ -2,12 +2,14 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, History, ShieldOff, Trash2, Upload, XCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
   IMPORT_ENTITY_TYPE_LABELS,
   IMPORT_STATUS_LABELS,
+  MIGRATION_SOURCES,
+  type MigrationSource,
   type ImportJobQuery,
   type ImportJobSummary,
   type ImportStatus,
@@ -133,6 +135,17 @@ export default function SettingsImportsPage() {
   const [page, setPage] = useState(1);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [progressId, setProgressId] = useState<string | null>(null);
+  const [preset, setPreset] = useState<MigrationSource | null>(null);
+
+  // `?preset=ZOHO_RECRUIT` (from the onboarding wizard) opens the importer
+  // straight away with that system's column map.
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('preset');
+    if (requested && (MIGRATION_SOURCES as readonly string[]).includes(requested)) {
+      setPreset(requested as MigrationSource);
+      setWizardOpen(true);
+    }
+  }, []);
 
   const query = {
     page,
@@ -426,6 +439,7 @@ export default function SettingsImportsPage() {
         open={wizardOpen}
         onOpenChange={setWizardOpen}
         entity="CANDIDATE"
+        preset={preset}
         onCompleted={() => {
           void queryClient.invalidateQueries({ queryKey: queryKeys.imports.all });
         }}

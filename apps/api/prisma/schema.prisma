@@ -832,9 +832,18 @@ model Tenant {
   billingDetails    BillingDetails?
   couponRedemptions CouponRedemption[]
   cancellationFeedback CancellationFeedback[]
+  sampleRecords     SampleRecord[]
+  supportTickets    SupportTicket[]
 
   /// Set when the lifecycle sweep schedules deletion of an unpaid workspace.
   deletionScheduledAt DateTime?
+
+  /// Onboarding wizard + getting-started checklist state (Phase 5 / Module 3):
+  /// `{ wizard: { step, completedAt, skippedAt }, profile: {...}, checklist: { dismissedAt } }`.
+  /// Shape validated by `tenantOnboardingSchema`.
+  onboarding         Json      @default("{}")
+  /// When the sample dataset was loaded; null when none is present.
+  sampleDataLoadedAt DateTime?
 
   @@index([status])
   @@index([deletedAt])
@@ -863,6 +872,9 @@ model User {
   locale        String     @default("en-US")
   /// Per-user channel choices, validated by `notificationPreferencesSchema`.
   notificationPreferences Json @default("{}")
+  /// Per-user UI state that must follow the user across devices: product tours
+  /// seen, dismissed hints (Phase 5 / Module 3). `{ tours: { <key>: ISO date } }`.
+  uiState Json @default("{}")
   isSuperAdmin  Boolean    @default(false)
   mustChangePassword Boolean @default(false)
 
@@ -897,6 +909,7 @@ model User {
   savedReports      SavedReport[]      @relation("SavedReportOwner")
   exportJobs        ExportJob[]        @relation("ExportJobRequester")
   reportSchedules   ReportSchedule[]   @relation("ReportScheduleOwner")
+  supportTickets    SupportTicket[]    @relation("SupportTicketCreatedBy")
 
   /// Email is unique per workspace — the same person may exist in two tenants.
   @@unique([tenantId, email])
@@ -3189,4 +3202,70 @@ model CancellationFeedback {
 
   @@index([tenantId, createdAt])
   @@map("cancellation_feedback")
+}
+
+// -----------------------------------------------------------------------------
+// Onboarding & support (Phase 5 / Module 3)
+// -----------------------------------------------------------------------------
+
+/// One row per record created by "Load sample data", so removal deletes exactly
+/// those rows and nothing the user created in between.
+model SampleRecord {
+  id        String   @id @default(cuid())
+  tenantId  String
+  /// Prisma model name, e.g. `Candidate`.
+  entity    String
+  recordId  String
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, entity, recordId])
+  @@index([tenantId, entity])
+  @@map("sample_records")
+}
+
+enum SupportTicketCategory {
+  MIGRATION
+  QUESTION
+  PROBLEM
+  BILLING
+  FEATURE_REQUEST
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_ON_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+/// A request to the TalentFlow team: assisted migration, "report a problem",
+/// questions. Tenant-owned; the platform console reads them across workspaces.
+model SupportTicket {
+  id          String                @id @default(cuid())
+  tenantId    String
+  /// `TF-000123` style, from the platform-wide sequence.
+  number      Int                   @default(autoincrement())
+  category    SupportTicketCategory
+  status      SupportTicketStatus   @default(OPEN)
+  subject     String
+  body        String
+  /// Category-specific details: migration source + record counts, page URL,
+  /// browser, app version, request id. Validated per category.
+  details     Json                  @default("{}")
+  contactEmail String
+  createdById String?
+  resolvedAt  DateTime?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("SupportTicketCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([number])
+  @@index([tenantId, createdAt])
+  @@index([status, createdAt])
+  @@map("support_tickets")
 }

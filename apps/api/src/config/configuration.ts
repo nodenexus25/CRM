@@ -100,6 +100,16 @@ export interface AppConfig {
   };
 
   seed: { demoEmail: string; demoPassword: string };
+
+  /** Phase 5 / Module 3: signup checks and the support inbox. */
+  onboarding: {
+    /** Extra domains refused at signup, on top of the built-in disposable list. */
+    blockedSignupDomains: string[];
+    /** Turns the disposable-address check off (local testing with throw-away inboxes). */
+    allowDisposableEmail: boolean;
+    /** Where new support tickets and migration requests are sent. */
+    supportEmail: string;
+  };
 }
 
 /** Cookie names are fixed constants shared with the web app's BFF routes. */
@@ -245,6 +255,14 @@ export function configuration(): AppConfig {
     seed: {
       demoEmail: env.SEED_DEMO_EMAIL ?? 'admin@acme-demo.test',
       demoPassword: env.SEED_DEMO_PASSWORD ?? 'Passw0rd!23',
+    },
+    onboarding: {
+      blockedSignupDomains: (env.BLOCKED_SIGNUP_DOMAINS ?? '')
+        .split(',')
+        .map((domain) => domain.trim().toLowerCase())
+        .filter(Boolean),
+      allowDisposableEmail: env.ALLOW_DISPOSABLE_EMAIL === 'true',
+      supportEmail: env.SUPPORT_EMAIL ?? 'support@talentflow.app',
     },
   };
 }

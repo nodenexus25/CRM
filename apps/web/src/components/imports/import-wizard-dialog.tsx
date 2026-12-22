@@ -22,6 +22,10 @@ import {
   DUPLICATE_STRATEGY_HINTS,
   DUPLICATE_STRATEGY_LABELS,
   IMPORT_ENTITY_TYPE_LABELS,
+  MIGRATION_PRESETS,
+  MIGRATION_SOURCE_LABELS,
+  MIGRATION_SOURCES,
+  type MigrationSource,
   IMPORT_FIELD_DEFINITIONS,
   IMPORT_FILE_ACCEPT,
   duplicateStrategySchema,
@@ -292,6 +296,8 @@ interface ImportWizardDialogProps {
   entity?: ImportEntityType;
   /** Fired once the job reaches a terminal state. */
   onCompleted?: (job: ImportJobSummary) => void;
+  /** The system the file comes from; its export's column names are matched first. */
+  preset?: MigrationSource | null;
 }
 
 /**
@@ -307,6 +313,7 @@ export function ImportWizardDialog({
   onOpenChange,
   entity: entityProp,
   onCompleted,
+  preset: presetProp = null,
 }: ImportWizardDialogProps) {
   const uid = useId();
   const queryClient = useQueryClient();
@@ -328,6 +335,10 @@ export function ImportWizardDialog({
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
 
+  const [source, setSource] = useState<MigrationSource | 'NONE'>(presetProp ?? 'NONE');
+  useEffect(() => {
+    if (presetProp) setSource(presetProp);
+  }, [presetProp]);
   const [duplicateStrategy, setDuplicateStrategy] = useState<DuplicateStrategy>('SKIP');
   const [hasHeaderRow, setHasHeaderRow] = useState(true);
   const [ownerId, setOwnerId] = useState('');
@@ -405,6 +416,7 @@ export function ImportWizardDialog({
       ownerId: ownerId || null,
       defaultSource: defaultSource.trim() || null,
       tag: tag.trim() || null,
+      preset: source === 'NONE' ? null : source,
     };
   }
 
@@ -617,6 +629,29 @@ export function ImportWizardDialog({
                   </SelectContent>
                 </Select>
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor={`${uid}-source`}>Exported from</Label>
+                <Select value={source} onValueChange={(value) => setSource(value as MigrationSource | 'NONE')}>
+                  <SelectTrigger id={`${uid}-source`} aria-label="Exported from">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="NONE">Any spreadsheet</SelectItem>
+                    {MIGRATION_SOURCES.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {MIGRATION_SOURCE_LABELS[option]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {source !== 'NONE' ? (
+                <ol className="list-decimal space-y-0.5 rounded-md bg-muted/50 py-2 pl-7 pr-3 text-xs text-muted-foreground sm:col-span-2">
+                  {MIGRATION_PRESETS[source].exportSteps.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ol>
+              ) : null}
               <div className="flex items-end">
                 <Button
                   type="button"

@@ -7,6 +7,7 @@ import { cn } from '@talentflow/ui';
 
 import { AccessBanner } from '@/components/billing/access-banner';
 import { UpgradePrompt } from '@/components/billing/upgrade-prompt';
+import { ProductTour } from '@/components/onboarding/product-tour';
 import { CommandPalette } from '@/components/shell/command-palette';
 import { Sidebar } from '@/components/shell/sidebar';
 import { Topbar } from '@/components/shell/topbar';
@@ -125,6 +126,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
       <UpgradePrompt />
+      <ProductTour />
     </div>
   );
 }

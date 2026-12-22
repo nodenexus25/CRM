@@ -20,7 +20,7 @@ import { api } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { queryKeys } from '@/lib/query-keys';
 
-export function LoginForm() {
+export function LoginForm({ workspaceSlug }: { workspaceSlug?: string } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -35,7 +35,11 @@ export function LoginForm() {
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
-      const session = await api.post<AuthSessionResponse>('/auth/login', values, { skipAuthRetry: true });
+      const session = await api.post<AuthSessionResponse>(
+        '/auth/login',
+        workspaceSlug ? { ...values, workspaceSlug } : values,
+        { skipAuthRetry: true },
+      );
       queryClient.setQueryData(queryKeys.session, session);
       toast.success(`Welcome back, ${session.user.firstName}`);
       router.replace(destination);

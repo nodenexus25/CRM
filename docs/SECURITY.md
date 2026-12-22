@@ -107,6 +107,8 @@ tracked for Phase 6.
 - Passwords are hashed with argon2id (`@node-rs/argon2`). Login is rate-limited per IP; repeated failures lock the account temporarily (`lockedUntil`), and attempts are audited.
 - Access JWT (15 min) plus a rotating refresh token in an `httpOnly`, `Secure`, `SameSite=Lax` cookie. Reuse of a refresh token revokes the whole session family.
 - CSRF: double-submit token (`tf_csrf` cookie + `x-csrf-token` header) on every mutating request.
+- Signup refuses disposable mailboxes (built-in list + `BLOCKED_SIGNUP_DOMAINS`) and reserved workspace URLs (`RESERVED_SLUGS`: `www`, `app`, `api`, `admin`, `status`…), so a workspace can never shadow a platform host.
+- Workspace URLs (`{slug}.talentflow.app`, or `/w/{slug}` without wildcard DNS) send `workspaceSlug` with the login: only that workspace's account is tried, so the same email in another workspace cannot sign in there. `GET /auth/workspaces/:slug` (public, rate-limited) returns only what the sign-in page shows: name, logo and brand colour. Slugs were already discoverable through `check-slug`, so it reveals nothing new.
 - 2FA (TOTP + recovery codes), session list/revoke, password policy with breached-password check and IP allowlists: Phase 5 Module 4 (§9).
 
 ## 5. Authorisation

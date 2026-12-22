@@ -2,6 +2,7 @@
 
 import { Menu, Search } from 'lucide-react';
 
+import { HelpMenu } from '@/components/onboarding/help-menu';
 import { NotificationsMenu } from '@/components/shell/notifications-menu';
 import { ThemeToggle } from '@/components/shell/theme-toggle';
 import { UserMenu } from '@/components/shell/user-menu';
@@ -29,6 +30,7 @@ export function Topbar({
       <button
         type="button"
         onClick={onOpenPalette}
+        data-tour="search"
         className="flex h-8 w-full max-w-sm items-center gap-2 rounded-md border border-input bg-background px-2.5 text-sm text-muted-foreground shadow-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
         <Search className="size-3.5 shrink-0" aria-hidden="true" />
@@ -40,6 +42,7 @@ export function Topbar({
 
       <div className="ml-auto flex items-center gap-0.5">
         <ThemeToggle />
+        <HelpMenu />
         <NotificationsMenu />
         <UserMenu />
       </div>

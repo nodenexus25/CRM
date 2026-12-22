@@ -33,8 +33,12 @@ test('provisions a workspace from signup, then signs out', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Create workspace' }).click();
 
-  // --- Workspace shell -----------------------------------------------------
+  // --- First-run wizard (Phase 5) -------------------------------------------
   // Post-auth navigation can still include a route compile under `next dev`.
+  await expect(page).toHaveURL(/\/onboarding/, { timeout: 45_000 });
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+
+  // --- Workspace shell -----------------------------------------------------
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 45_000 });
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   // The account menu only renders once the session resolves for this tenant.

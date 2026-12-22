@@ -39,6 +39,8 @@ export const checkSlugResponseSchema = z.object({
   slug: slugSchema,
   available: z.boolean(),
   suggestion: slugSchema.optional(),
+  /** Why it is unavailable: another workspace has it, or the platform keeps it. */
+  reason: z.enum(['taken', 'reserved']).optional(),
 });
 
 /** Client-side password strength meter input (0–4), computed from the same rules. */
@@ -57,6 +59,8 @@ export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, 'Enter your password').max(128),
   rememberMe: z.boolean().default(false),
+  /** Set when signing in from `{slug}.talentflow.app` or `/w/{slug}`: only that workspace is tried. */
+  workspaceSlug: z.string().trim().toLowerCase().min(2).max(48).optional(),
 });
 export type LoginInput = z.input<typeof loginSchema>;
 export type LoginRequest = z.infer<typeof loginSchema>;

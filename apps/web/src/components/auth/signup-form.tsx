@@ -28,6 +28,7 @@ interface SlugCheck {
   slug: string;
   available: boolean;
   suggestion?: string;
+  reason?: 'taken' | 'reserved';
 }
 
 /**
@@ -102,7 +103,7 @@ export function SignupForm() {
       );
       queryClient.setQueryData(queryKeys.session, session);
       toast.success(`Workspace “${session.tenant?.name ?? values.companyName}” is ready`);
-      router.replace('/dashboard');
+      router.replace('/onboarding');
     } catch (error) {
       form.setError('root', { type: 'server', message: applyApiError(error, form.setError) });
     }
@@ -163,7 +164,8 @@ export function SignupForm() {
               <>
                 <X className="size-3 text-destructive" aria-hidden="true" />
                 <span className="text-destructive">
-                  Already taken{slugCheck.data?.suggestion ? ` — try ${slugCheck.data.suggestion}` : ''}
+                  {slugCheck.data?.reason === 'reserved' ? 'Reserved' : 'Already taken'}
+                  {slugCheck.data?.suggestion ? ` — try ${slugCheck.data.suggestion}` : ''}
                 </span>
               </>
             ) : slugCheck.data?.available ? (

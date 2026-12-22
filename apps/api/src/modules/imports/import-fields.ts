@@ -1,9 +1,11 @@
 import {
   IMPORT_FIELD_DEFINITIONS,
+  MIGRATION_PRESETS,
   candidateSourceSchema,
   jobStatusSchema,
   type ImportEntityType,
   type ImportFieldDefinition,
+  type MigrationSource,
 } from '@talentflow/types';
 
 /**
@@ -66,9 +68,19 @@ function normalizeToken(value: string): string {
  * then its label, then a synonym table. Anything unmatched maps to
  * `__skip__` so the client can render it as "ignored" rather than guessing.
  */
-export function suggestMapping(headers: string[], entity: ImportEntityType): Record<string, string> {
+export function suggestMapping(
+  headers: string[],
+  entity: ImportEntityType,
+  preset?: MigrationSource | null,
+): Record<string, string> {
   const definitions = IMPORT_FIELD_DEFINITIONS[entity];
   const fieldKeys = new Set(definitions.map((field) => field.key));
+  // A migration preset (Phase 5 / Module 3) knows the other product's exact
+  // export headers; it wins over the generic guess, field by field.
+  const presetColumns = new Map<string, string>();
+  for (const [header, field] of Object.entries((preset && MIGRATION_PRESETS[preset]?.columns[entity]) ?? {})) {
+    if (field === IMPORT_SKIP_FIELD || fieldKeys.has(field)) presetColumns.set(normalizeToken(header), field);
+  }
   const byKey = new Map<string, string>();
   const byLabel = new Map<string, string>();
 
@@ -83,6 +95,12 @@ export function suggestMapping(headers: string[], entity: ImportEntityType): Rec
     const token = normalizeToken(header);
     if (!token) {
       mapping[header] = IMPORT_SKIP_FIELD;
+      continue;
+    }
+
+    const fromPreset = presetColumns.get(token);
+    if (fromPreset) {
+      mapping[header] = fromPreset;
       continue;
     }
 

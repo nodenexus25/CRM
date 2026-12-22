@@ -86,6 +86,11 @@ export const envSchema = z
     BILLING_INVOICE_PREFIX: z.string().trim().regex(/^[A-Z0-9]{1,6}$/, 'BILLING_INVOICE_PREFIX: 1–6 capitals/digits').optional(),
     BILLING_SELLER_STATE_CODE: z.string().trim().regex(/^\d{2}$/, 'BILLING_SELLER_STATE_CODE: two-digit GST state code').optional(),
 
+    // Onboarding & support (Phase 5 / Module 3)
+    BLOCKED_SIGNUP_DOMAINS: z.string().trim().default(''),
+    ALLOW_DISPOSABLE_EMAIL: z.enum(['true', 'false']).default('false'),
+    SUPPORT_EMAIL: z.string().trim().email().default('support@talentflow.app'),
+
     LLM_PROVIDER: z.enum(['openai', 'anthropic', 'regex', 'none']).default('regex'),
     LLM_API_KEY: z.string().trim().optional(),
     LLM_MODEL: z.string().trim().default('gpt-4o-mini'),

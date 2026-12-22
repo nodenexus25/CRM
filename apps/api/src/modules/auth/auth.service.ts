@@ -15,7 +15,9 @@ import {
   type AuthSessionResponse,
   type AuthTokens,
   type LoginRequest,
+  isReservedSlug,
   type PasswordStrength,
+  type PublicWorkspace,
   type SessionTenant,
   type SignupRequest,
 } from '@talentflow/types';
@@ -23,6 +25,7 @@ import {
 import {
   ConflictError,
   EmailNotVerifiedError,
+  NotFoundError,
   ForbiddenError,
   InvalidCredentialsError,
   TokenExpiredError,
@@ -34,6 +37,7 @@ import {
 import type { AccessTokenPayload } from '@/common/auth/principal';
 import { requestContext } from '@/common/request-context';
 import { AuditService } from '@/common/audit/audit.service';
+import { isDisposableEmail } from '@/common/utils/disposable-email';
 import { slugify, withSuffix } from '@/common/utils/slug.util';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { EmailQueueService } from '@/infra/queue/email-queue.service';
@@ -97,6 +101,17 @@ export class AuthService {
   // ---------------------------------------------------------------------------
 
   async signup(input: SignupRequest): Promise<AuthResult> {
+    const onboarding = this.config.get('onboarding', { infer: true });
+    if (!onboarding.allowDisposableEmail && isDisposableEmail(input.email, onboarding.blockedSignupDomains)) {
+      throw new ValidationError('Use your work email address. Temporary inboxes cannot start a trial.', [
+        { path: 'email', message: 'Use your work email address — temporary inboxes are not accepted', code: 'disposable_email' },
+      ]);
+    }
+    if (input.workspaceSlug && isReservedSlug(input.workspaceSlug)) {
+      throw new ValidationError('That workspace URL is reserved. Pick another one.', [
+        { path: 'workspaceSlug', message: 'That workspace URL is reserved', code: 'reserved_slug' },
+      ]);
+    }
     const slug = await this.reserveSlug(input.workspaceSlug ?? slugify(input.companyName));
 
     const plan = await this.prisma.client.plan.findUnique({
@@ -215,7 +230,13 @@ export class AuthService {
       }),
     );
 
-    const usable = candidates.filter((candidate) => candidate.tenant.deletedAt === null);
+    // On a workspace's own URL only that workspace is tried: the same email in
+    // another workspace must not sign in here.
+    const usable = candidates.filter(
+      (candidate) =>
+        candidate.tenant.deletedAt === null &&
+        (!input.workspaceSlug || candidate.tenant.slug === input.workspaceSlug),
+    );
     if (usable.length === 0) {
       throw new InvalidCredentialsError();
     }
@@ -660,21 +681,39 @@ export class AuthService {
     return this.getSession(userId, tenantId);
   }
 
-  async checkSlug(slug: string): Promise<{ slug: string; available: boolean; suggestion?: string }> {
-    const existing = await this.prisma.client.tenant.findUnique({ where: { slug } });
-    if (!existing) {
+  async checkSlug(
+    slug: string,
+  ): Promise<{ slug: string; available: boolean; suggestion?: string; reason?: 'taken' | 'reserved' }> {
+    const reserved = isReservedSlug(slug);
+    const existing = reserved ? null : await this.prisma.client.tenant.findUnique({ where: { slug } });
+    if (!reserved && !existing) {
       return { slug, available: true };
     }
+    const reason = reserved ? 'reserved' : 'taken';
 
     for (let attempt = 1; attempt <= 20; attempt += 1) {
       const candidate = withSuffix(slug, attempt);
+      if (isReservedSlug(candidate)) continue;
       const taken = await this.prisma.client.tenant.findUnique({ where: { slug: candidate } });
       if (!taken) {
-        return { slug, available: false, suggestion: candidate };
+        return { slug, available: false, suggestion: candidate, reason };
       }
     }
 
-    return { slug, available: false };
+    return { slug, available: false, reason };
+  }
+
+  /**
+   * Name and branding for the sign-in page of `{slug}.talentflow.app` / `/w/{slug}`.
+   * Only what the workspace already shows to anyone holding its URL.
+   */
+  async publicWorkspace(slug: string): Promise<PublicWorkspace> {
+    const tenant = await this.prisma.client.tenant.findFirst({
+      where: { slug, deletedAt: null, isPlatform: false },
+      select: { slug: true, name: true, logoUrl: true, brandColor: true },
+    });
+    if (!tenant) throw new NotFoundError('Workspace', slug);
+    return tenant;
   }
 
   measurePasswordStrength(password: string): PasswordStrength {
@@ -920,6 +959,7 @@ export class AuthService {
   private async reserveSlug(desired: string): Promise<string> {
     for (let attempt = 0; attempt <= 25; attempt += 1) {
       const candidate = withSuffix(desired, attempt);
+      if (isReservedSlug(candidate)) continue;
       const existing = await this.prisma.client.tenant.findUnique({ where: { slug: candidate } });
       if (!existing) return candidate;
     }

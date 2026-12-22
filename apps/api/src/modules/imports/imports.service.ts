@@ -15,7 +15,9 @@ import {
   type ImportFieldDefinition,
   type ImportJobQuery,
   type ImportJobSummary,
+  MIGRATION_SOURCES,
   type ImportMappingRequest,
+  type MigrationSource,
   type ImportPreviewResponse,
   type ImportPreviewRow,
   type ImportRunRequest,
@@ -96,6 +98,7 @@ const IMPORT_MAX_STORED_ERRORS = 500;
 /** The subset of wizard options that affects persistence. */
 interface ResolvedOptions extends ImportWriteOptions {
   hasHeaderRow: boolean;
+  preset: MigrationSource | null;
 }
 
 const TERMINAL_STATUSES = new Set(['COMPLETED', 'FAILED', 'CANCELLED']);
@@ -289,7 +292,7 @@ export class ImportsService {
     const options = resolveOptions(body.options);
     const grid = resolveGrid(parsed, options.hasHeaderRow);
 
-    const suggestedMapping = suggestMapping(grid.headers, job.entity);
+    const suggestedMapping = suggestMapping(grid.headers, job.entity, options.preset);
     const mapping = { ...suggestedMapping, ...body.mapping };
 
     const sampled = grid.rows.slice(0, limit);
@@ -896,6 +899,10 @@ function resolveOptions(value: Prisma.JsonValue | Record<string, unknown>): Reso
     ownerId: typeof record.ownerId === 'string' ? record.ownerId : null,
     defaultSource: typeof record.defaultSource === 'string' ? record.defaultSource : null,
     tag: typeof record.tag === 'string' ? record.tag : null,
+    preset:
+      typeof record.preset === 'string' && (MIGRATION_SOURCES as readonly string[]).includes(record.preset)
+        ? (record.preset as MigrationSource)
+        : null,
   };
 }
 

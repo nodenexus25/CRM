@@ -16,7 +16,9 @@ import {
   signupSchema,
   switchTenantSchema,
   verifyEmailSchema,
+  workspaceSlugParamSchema,
   type AcceptInviteRequest,
+  type PublicWorkspace,
   type AuthSessionResponse,
   type ChangePasswordRequest,
   type ForgotPasswordRequest,
@@ -34,7 +36,7 @@ import { ActiveTenantId } from '@/common/decorators/active-tenant.decorator';
 import { AllowNoTenant } from '@/common/decorators/allow-no-tenant.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { Public } from '@/common/decorators/public.decorator';
-import { ZodBody, ZodQuery } from '@/common/decorators/zod.decorator';
+import { ZodBody, ZodParam, ZodQuery } from '@/common/decorators/zod.decorator';
 import { UnauthorizedError } from '@/common/errors/domain-errors';
 import { readCookie } from '@/common/http/cookies';
 import { AuthRateLimit } from '@/common/http/rate-limit';
@@ -248,6 +250,15 @@ export class AuthController {
   @ApiOperation({ summary: 'Check whether a workspace URL is still available' })
   checkSlug(@ZodQuery(checkSlugQuerySchema) query: { slug: string }) {
     return this.auth.checkSlug(query.slug);
+  }
+
+  @Public()
+  @AllowNoTenant()
+  @AuthRateLimit()
+  @Get('workspaces/:slug')
+  @ApiOperation({ summary: 'Name and branding for a workspace sign-in page' })
+  workspace(@ZodParam(workspaceSlugParamSchema) params: { slug: string }): Promise<PublicWorkspace> {
+    return this.auth.publicWorkspace(params.slug);
   }
 
   @Public()

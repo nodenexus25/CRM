@@ -38,6 +38,7 @@ import { ExchangeRatesModule } from '@/modules/exchange-rates/exchange-rates.mod
 import { ClientsModule } from '@/modules/clients/clients.module';
 import { EmailModule } from '@/modules/email/email.module';
 import { BillingModule } from '@/modules/billing/billing.module';
+import { OnboardingModule } from '@/modules/onboarding/onboarding.module';
 import { EntitlementsModule } from '@/modules/entitlements/entitlements.module';
 import { HealthModule } from '@/modules/health/health.module';
 import { ImportsModule } from '@/modules/imports/imports.module';
@@ -132,6 +133,7 @@ import { UsersModule } from '@/modules/users/users.module';
     HealthModule,
     EntitlementsModule,
     BillingModule,
+    OnboardingModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
