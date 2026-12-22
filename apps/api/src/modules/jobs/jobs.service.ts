@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import type { JobStatus, Priority, Prisma } from '@prisma/client';
 
 import {
@@ -27,6 +27,7 @@ import { requestContext } from '@/common/request-context';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import type { TenantScopedClient } from '@/infra/prisma/tenancy.extension';
 import { PipelineService } from '@/modules/pipeline/pipeline.service';
+import { EntitlementService } from '@/modules/entitlements/entitlement.service';
 
 /**
  * The transaction-scoped handle yielded inside `prisma.client.$transaction(fn)`.
@@ -77,12 +78,16 @@ type JobWithDetail = Prisma.JobGetPayload<{ include: typeof JOB_DETAIL_INCLUDE }
  * creation with a concurrency-safe `JOB-0001` code, the status state machine,
  * recruiter assignment and the roll-up stats behind the job header.
  */
+/** Job statuses that count against the plan's `activeJobs` limit. */
+const ACTIVE_JOB_STATUSES: ReadonlySet<string> = new Set(['OPEN', 'ON_HOLD']);
+
 @Injectable()
 export class JobsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pipeline: PipelineService,
     private readonly audit: AuditService,
+    @Optional() private readonly entitlements?: EntitlementService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -242,6 +247,10 @@ export class JobsService {
     await this.assertUsersExist(compact([input.ownerId]));
     await this.assertTeamExists(input.teamId);
     await this.assertSkillsExist(input.skills.map((skill) => skill.skillId));
+    // A job created open (or on hold) takes an active-job slot straight away.
+    if (ACTIVE_JOB_STATUSES.has(input.status)) {
+      await this.entitlements?.assertWithinLimit(tenantId, 'activeJobs', 1);
+    }
 
     const margin = computeMargin(input.payRateMinCents, input.payRateMaxCents, input.billRateCents);
 
@@ -506,6 +515,10 @@ export class JobsService {
         `A ${statusLabel(job.status)} job cannot move to ${statusLabel(input.status)}.`,
         { from: job.status, to: input.status, allowed },
       );
+    }
+    // Opening a job (or putting a closed one back on hold) uses an active-job slot.
+    if (ACTIVE_JOB_STATUSES.has(input.status) && !ACTIVE_JOB_STATUSES.has(job.status)) {
+      await this.entitlements?.assertWithinLimit(requireTenant(), 'activeJobs', 1);
     }
 
     const now = new Date();

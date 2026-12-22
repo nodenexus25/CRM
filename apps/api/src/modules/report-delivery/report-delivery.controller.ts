@@ -20,8 +20,11 @@ import { ZodBody, ZodParam } from '@/common/decorators/zod.decorator';
 
 import { ExportsService } from './exports.service';
 import { ReportSchedulesService } from './report-schedules.service';
+import { AllowWhenReadOnly, AllowWhenSuspended, RequiresFeature } from '@/common/decorators/entitlements.decorator';
 
 @ApiTags('exports')
+// A suspended workspace can still take its data out.
+@AllowWhenSuspended()
 @Controller('exports')
 export class ExportsController {
   constructor(private readonly exports: ExportsService) {}
@@ -34,6 +37,7 @@ export class ExportsController {
   }
 
   @Post()
+  @AllowWhenReadOnly()
   @HttpCode(202)
   // The report's own view permissions are checked before the job is queued.
   @RequirePermissions('report:export')
@@ -57,6 +61,7 @@ export class ExportsController {
   }
 
   @Delete(':id')
+  @AllowWhenReadOnly()
   @HttpCode(204)
   @RequirePermissions('report:export')
   @ApiOperation({ summary: 'Delete an export and its file' })
@@ -78,6 +83,7 @@ export class ReportSchedulesController {
   }
 
   @Post()
+  @RequiresFeature('scheduledReports')
   @RequirePermissions('report:schedule')
   @Audit({ action: 'CREATE', entity: 'ReportSchedule', description: 'Scheduled a report' })
   @ApiOperation({ summary: 'Email a standard or saved report on a schedule' })
@@ -93,6 +99,7 @@ export class ReportSchedulesController {
   }
 
   @Patch(':id')
+  @RequiresFeature('scheduledReports')
   @RequirePermissions('report:schedule')
   @Audit({ action: 'UPDATE', entity: 'ReportSchedule', description: 'Changed a report schedule' })
   @ApiOperation({ summary: 'Change a schedule (owner only)' })
@@ -104,6 +111,7 @@ export class ReportSchedulesController {
   }
 
   @Post(':id/pause')
+  @AllowWhenReadOnly()
   @HttpCode(200)
   @RequireAnyPermission('report:schedule', 'report:view_all')
   @Audit({ action: 'UPDATE', entity: 'ReportSchedule', description: 'Paused a report schedule' })
@@ -113,6 +121,7 @@ export class ReportSchedulesController {
   }
 
   @Post(':id/resume')
+  @RequiresFeature('scheduledReports')
   @HttpCode(200)
   @RequirePermissions('report:schedule')
   @Audit({ action: 'UPDATE', entity: 'ReportSchedule', description: 'Resumed a report schedule' })
@@ -122,6 +131,7 @@ export class ReportSchedulesController {
   }
 
   @Post(':id/run')
+  @RequiresFeature('scheduledReports')
   @HttpCode(200)
   @RequirePermissions('report:schedule')
   @Audit({ action: 'EXPORT', entity: 'ReportSchedule', description: 'Sent a scheduled report now' })

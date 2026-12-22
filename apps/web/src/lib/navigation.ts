@@ -23,6 +23,7 @@ import {
   UserCog,
   UserRound,
   UsersRound,
+  CreditCard,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -182,6 +183,13 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         ],
       },
       { label: 'Workspace', href: '/settings/workspace', icon: Settings2, permissions: ['tenant:read'] },
+      {
+        label: 'Plan & billing',
+        href: '/settings/billing',
+        icon: CreditCard,
+        permissions: ['billing:read', 'billing:manage'],
+        phase: 5,
+      },
     ],
   },
   {

@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '@talentflow/ui';
 
+import { AccessBanner } from '@/components/billing/access-banner';
+import { UpgradePrompt } from '@/components/billing/upgrade-prompt';
 import { CommandPalette } from '@/components/shell/command-palette';
 import { Sidebar } from '@/components/shell/sidebar';
 import { Topbar } from '@/components/shell/topbar';
@@ -115,12 +117,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className={cn('flex min-w-0 flex-1 flex-col')}>
         <Topbar onOpenSidebar={() => setDrawerOpen(true)} onOpenPalette={() => setPaletteOpen(true)} />
+        <AccessBanner />
         <main id="main" className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </main>
       </div>
 
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <UpgradePrompt />
     </div>
   );
 }

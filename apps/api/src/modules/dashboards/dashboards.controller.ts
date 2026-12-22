@@ -22,6 +22,7 @@ import { RequireAnyPermission, RequirePermissions } from '@/common/decorators/re
 import { ZodBody, ZodParam } from '@/common/decorators/zod.decorator';
 
 import { DashboardsService } from './dashboards.service';
+import { RequiresFeature } from '@/common/decorators/entitlements.decorator';
 
 const duplicateSchema = z.object({ name: z.string().trim().min(1).max(80).optional() });
 
@@ -55,6 +56,7 @@ export class DashboardsController {
   }
 
   @Post()
+  @RequiresFeature('customDashboards')
   @RequireAnyPermission(...REPORT_VIEW)
   @Audit({ action: 'CREATE', entity: 'Dashboard', description: 'Created a dashboard' })
   @ApiOperation({ summary: 'Create a private dashboard' })
@@ -66,6 +68,7 @@ export class DashboardsController {
   }
 
   @Post(':id/duplicate')
+  @RequiresFeature('customDashboards')
   @RequireAnyPermission(...REPORT_VIEW)
   @Audit({ action: 'CREATE', entity: 'Dashboard', description: 'Duplicated a dashboard' })
   @ApiOperation({ summary: 'Copy a system or custom dashboard into a new private one' })
@@ -78,6 +81,7 @@ export class DashboardsController {
   }
 
   @Patch(':id')
+  @RequiresFeature('customDashboards')
   @RequireAnyPermission(...REPORT_VIEW)
   @Audit({ action: 'UPDATE', entity: 'Dashboard', description: 'Updated a dashboard' })
   @ApiOperation({ summary: 'Rename, re-lay-out or change the widgets of a dashboard you can edit' })
@@ -98,6 +102,7 @@ export class DashboardsController {
   }
 
   @Put(':id/publish')
+  @RequiresFeature('customDashboards')
   @RequirePermissions('dashboard:manage')
   @Audit({ action: 'UPDATE', entity: 'Dashboard', description: 'Changed who a dashboard is shared with' })
   @ApiOperation({ summary: 'Share a dashboard with roles and/or teams, or make it private again' })

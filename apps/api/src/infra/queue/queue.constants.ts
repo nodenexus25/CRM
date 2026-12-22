@@ -14,6 +14,7 @@ export const QUEUE_NAMES = {
   exports: 'exports',
   reports: 'reports',
   goals: 'goals',
+  billing: 'billing',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -100,3 +101,10 @@ export type ExportsJob = { kind: 'run'; tenantId: string; exportId: string } | {
 export type ReportsJob =
   | { kind: 'sweep' }
   | { kind: 'deliver'; tenantId: string; scheduleId: string; trigger: 'schedule' | 'manual'; dueAt: string };
+
+/**
+ * Billing (Phase 5, Module 2): one job per verified provider webhook (5
+ * attempts, exponential), plus the hourly lifecycle sweep and the nightly
+ * reconciliation against the providers.
+ */
+export type BillingJob = { kind: 'webhook'; eventId: string } | { kind: 'lifecycle' } | { kind: 'reconcile' };

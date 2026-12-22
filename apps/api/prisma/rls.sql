@@ -46,6 +46,10 @@ DECLARE
     'deals', 'exchange_rates', 'email_opt_outs', 'metric_daily', 'metric_rollup_state',
     'dashboards', 'dashboard_role_defaults', 'goals', 'saved_reports',
     'export_jobs', 'report_schedules', 'report_deliveries',
+    -- Phase 5: entitlements & usage
+    'tenant_entitlement_overrides', 'tenant_add_ons', 'usage_events', 'usage_counters', 'usage_alerts',
+    -- Phase 5: billing
+    'billing_details', 'coupon_redemptions', 'cancellation_feedback',
     'audit_logs', 'candidate_embeddings'
   ];
   policy_predicate text := '"tenantId" IS NOT NULL AND "tenantId" = current_setting(''app.tenant_id'', true)';

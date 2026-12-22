@@ -26,6 +26,7 @@ import { RequirePermissions } from '@/common/decorators/require-permissions.deco
 import { ZodBody, ZodParam, ZodQuery } from '@/common/decorators/zod.decorator';
 
 import { EmailService } from './email.service';
+import { AllowWhenReadOnly } from '@/common/decorators/entitlements.decorator';
 
 const idParamSchema = z.object({ id: idSchema });
 
@@ -59,6 +60,7 @@ export class EmailController {
   }
 
   @Post('preview')
+  @AllowWhenReadOnly()
   @RequirePermissions('email:send')
   @ApiOperation({ summary: 'Render a template’s merge fields for the compose dialog' })
   preview(@ZodBody(previewEmailSchema) body: PreviewEmailRequest): Promise<EmailPreview> {

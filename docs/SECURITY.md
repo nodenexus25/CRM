@@ -84,6 +84,9 @@ system pool too. There are two audit trails:
 | `common/audit/audit.service.ts` `record` | writes an audit row for a tenant other than the ambient one (e.g. a login attempt before the workspace is resolved) |
 | `infra/queue/worker-failure.service.ts` `onJobFailed` | BullMQ failure listener; no request context; records a dead letter that may belong to any tenant |
 | `modules/admin/admin.service.ts` `listDeadLetters`, `resolveDeadLetter` | super admin console, cross-tenant by definition (guarded by `SuperAdminGuard`) |
+| `modules/billing/billing-events.service.ts` `receive`, `process`, `replay`, `list`, `resolveTenant` | public provider webhook: the signed event is stored and its workspace resolved before any tenant is trusted; the event is then applied inside `runInTenant`. Replay/list are super admin (`SuperAdminGuard`) |
+| `modules/billing/billing-lifecycle.service.ts` `sweep`, `step` | hourly billing clock across all workspaces; each change is then written inside `runInTenant` |
+| `modules/billing/billing-reconcile.service.ts` `run`, `list` | nightly comparison of every paid subscription with its provider; fixes are written inside `runInTenant` |
 | `modules/auth/auth.service.ts` `login`, `verifyEmail`, `resendVerification`, `forgotPassword`, `resetPassword`, `acceptInvite` | the tenant is unknown until the email/token is resolved |
 | `modules/email/email-tracking.service.ts` `recordBounce`, `findByToken` | public webhook / tracking pixel; the token identifies the tenant |
 | `modules/goals/goal-notifier.service.ts` `run` | nightly sweep over all tenants' goals; per-tenant work then runs in `runInTenant` |
@@ -117,7 +120,11 @@ tracked for Phase 6.
 **TalentFlow never sees, transmits or stores card data.**
 - Checkout uses the providers' hosted pages and elements only: Razorpay Checkout / Subscriptions and Stripe Checkout / Billing Portal.
 - We store provider customer, subscription and payment ids, amounts and status.
-- Webhooks are verified by HMAC signature, de-duplicated by event id and processed idempotently.
+- Webhooks (`POST /api/v1/billing/webhooks/{stripe|razorpay|fake}`) are public but authenticated by the provider's HMAC-SHA256 signature over the **raw** body (Stripe: `t=…,v1=…` with a 5-minute replay window; Razorpay: `X-Razorpay-Signature`). Unsigned or tampered bodies get 400 and are never stored.
+- Each verified event is stored once (`billing_webhook_events`, unique `(provider, eventId)`), with card, bank, contact, name and address fields stripped (`sanitizePayload`), then processed by the `billing` worker (5 attempts, then dead-lettered; super admins can replay).
+- Processing takes a per-workspace advisory lock and compares the event time with `subscriptions.providerUpdatedAt`, so an older event never overwrites a newer state. Payments are invoiced once per `(provider, providerPaymentId)`.
+- Webhook secrets accept a comma-separated list, so rotation is "add the new secret, update the provider, remove the old one".
+- The fake provider (local development and tests) is refused at boot when `NODE_ENV=production`.
 
 ## 7. Secrets and logging
 

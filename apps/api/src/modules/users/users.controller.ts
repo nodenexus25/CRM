@@ -29,6 +29,7 @@ import { RequirePermissions } from '@/common/decorators/require-permissions.deco
 import { ZodBody, ZodParam, ZodQuery } from '@/common/decorators/zod.decorator';
 
 import { UsersService } from './users.service';
+import { AllowWhenReadOnly, AllowWhenSuspended } from '@/common/decorators/entitlements.decorator';
 
 const userIdParamSchema = z.object({ id: idSchema });
 
@@ -56,6 +57,8 @@ export class UsersController {
   }
 
   @Patch('me')
+  @AllowWhenReadOnly()
+  @AllowWhenSuspended()
   @ApiOperation({ summary: 'Update the signed-in user’s own profile' })
   updateOwnProfile(
     @CurrentUser('id') userId: string,

@@ -11,6 +11,9 @@ const CSRF_HEADER_NAME = 'x-csrf-token';
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+/** Window event carrying the `ApiError` of every 402 response. */
+export const UPGRADE_REQUIRED_EVENT = 'tf:upgrade-required';
+
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export type QueryValue =
@@ -168,7 +171,15 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 
   const payload = await parseBody(response);
-  if (!response.ok) throw toApiError(payload, response.status);
+  if (!response.ok) {
+    const error = toApiError(payload, response.status);
+    // 402: plan limit, missing feature or read-only workspace. The shell's
+    // <UpgradePrompt> explains it once, wherever the request came from.
+    if (response.status === 402 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(UPGRADE_REQUIRED_EVENT, { detail: error }));
+    }
+    throw error;
+  }
 
   return unwrap<T>(payload);
 }

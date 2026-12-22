@@ -7,6 +7,7 @@ import { AuditModule } from '@/common/audit/audit.module';
 import { AllExceptionsFilter } from '@/common/filters/all-exceptions.filter';
 import { CsrfGuard } from '@/common/guards/csrf.guard';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
+import { EntitlementsGuard } from '@/common/guards/entitlements.guard';
 import { PermissionsGuard } from '@/common/guards/permissions.guard';
 import { TenantGuard } from '@/common/guards/tenant.guard';
 import { AuditInterceptor } from '@/common/interceptors/audit.interceptor';
@@ -36,6 +37,8 @@ import { ReportDeliveryModule } from '@/modules/report-delivery/report-delivery.
 import { ExchangeRatesModule } from '@/modules/exchange-rates/exchange-rates.module';
 import { ClientsModule } from '@/modules/clients/clients.module';
 import { EmailModule } from '@/modules/email/email.module';
+import { BillingModule } from '@/modules/billing/billing.module';
+import { EntitlementsModule } from '@/modules/entitlements/entitlements.module';
 import { HealthModule } from '@/modules/health/health.module';
 import { ImportsModule } from '@/modules/imports/imports.module';
 import { InterviewsModule } from '@/modules/interviews/interviews.module';
@@ -127,6 +130,8 @@ import { UsersModule } from '@/modules/users/users.module';
     ReportDeliveryModule,
     ExchangeRatesModule,
     HealthModule,
+    EntitlementsModule,
+    BillingModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
@@ -134,6 +139,8 @@ import { UsersModule } from '@/modules/users/users.module';
     { provide: APP_GUARD, useClass: TenantGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
+    // Plan enforcement: read-only workspaces and @RequiresFeature (Phase 5).
+    { provide: APP_GUARD, useClass: EntitlementsGuard },
 
     // Interceptors wrap the handler, so they are listed outermost-first.
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },

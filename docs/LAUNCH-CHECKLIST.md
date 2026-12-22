@@ -1,0 +1,50 @@
+# TalentFlow — Launch checklist
+
+Everything that needs an account, money, a signature or a live environment, and so cannot be
+finished from the codebase. Each item names what the code already does and what the owner has to
+do. Items are added module by module (docs/PHASE-5-PLAN.md §0.2); Module 8 completes the list.
+
+Legend: `[ ]` to do · `[x]` done · **owner** = needs the business owner · **CA** = needs a chartered accountant · **eng** = engineering, once the account exists
+
+---
+
+## Pricing
+
+The catalogue lives in `apps/api/src/modules/entitlements/plan-catalog.ts` and is synced to
+`plans` / `plan_versions` at every boot. A changed definition becomes a new version; existing
+subscribers keep the version they bought.
+
+- [ ] **owner** Set the real prices (INR and USD, monthly; annual is derived at two months free) and the limits per plan. The current numbers are placeholders.
+- [ ] **owner** Set the add-on pack prices (`ADD_ON_CATALOG`).
+- [ ] **eng** Create the matching provider prices and paste their ids into `PLAN_PROVIDER_IDS` (JSON, no deploy needed), or leave it unset to use inline prices:
+  - Stripe: one recurring price per plan × interval in USD (graduated: the included seats flat at the base price, then the seat price per unit).
+  - Razorpay: one plan per plan × interval in INR, **GST-inclusive**. Extra seats get plans created on demand.
+- [ ] **owner** Decide the coupons for launch and create them (`coupons` table), with the matching Stripe coupon / Razorpay offer ids.
+
+## Tax (India GST)
+
+Invoices are built by `apps/api/src/modules/billing/gst.ts` and `invoices.service.ts`. THIS IS NOT TAX ADVICE.
+
+- [ ] **CA** Confirm the SAC code (`BILLING_SAC_CODE`, default `998314`, "IT design and development services") and the 18 % rate.
+- [ ] **owner** Register for GST and set `BILLING_SELLER_GSTIN`, `BILLING_SELLER_STATE_CODE`, `BILLING_SELLER_LEGAL_NAME` and `BILLING_SELLER_ADDRESS`. Without a GSTIN no GST is charged and invoices say so.
+- [ ] **owner** + **CA** File the Letter of Undertaking (LUT, form GST RFD-11) for zero-rated exports each financial year and set `BILLING_LUT_REFERENCE`.
+- [ ] **CA** Review one invoice of each kind (CGST + SGST, IGST, export under LUT) rendered from staging.
+- [ ] **CA** Confirm the invoice number format `TF/26-27/000001` (16 characters at most, gap-free per financial year) and `BILLING_INVOICE_PREFIX`.
+- [ ] **owner** Decide whether to enable Stripe Tax for US sales tax (off by default; the code charges no US tax).
+
+## Payments
+
+The payment code is `apps/api/src/modules/billing/providers/*`. Locally, and in CI, the fake provider plays the hosted
+page and sends signed webhooks.
+
+- [ ] **owner** Open a Razorpay account (KYC) and enable Subscriptions, UPI AutoPay and Payment Links.
+- [ ] **owner** Open a Stripe account (India entity: confirm export-of-services onboarding) and enable Billing, Checkout and the Customer Portal.
+- [ ] **eng** Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_ENABLED=true` (test keys on staging, live keys in production).
+- [ ] **eng** Set `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_ENABLED=true`.
+- [ ] **eng** Register the webhook endpoints:
+  - Stripe → `https://app.talentflow.app/api/v1/billing/webhooks/stripe`. Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`.
+  - Razorpay → `…/billing/webhooks/razorpay`. Events: `subscription.authenticated`, `subscription.activated`, `subscription.charged`, `subscription.pending`, `subscription.halted`, `subscription.cancelled`, `subscription.completed`, `subscription.updated`, `payment_link.paid`.
+- [ ] **eng** Test-mode run on staging, for each provider: trial → checkout → renewal → failed payment (Stripe test card `4000 0000 0000 0341`; Razorpay test UPI failure) → recovery → upgrade → downgrade at period end → cancel → reactivate → add-on.
+- [ ] **eng** Configure the Stripe Customer Portal (payment method update only; plan changes stay in the app).
+- [ ] **eng** Check that `BILLING_FAKE_ENABLED` is unset in staging and production. Boot refuses it in production.
+- [ ] **owner** Decide the dunning windows (`BILLING_PAST_DUE_GRACE_DAYS` = 7, `BILLING_SUSPEND_AFTER_DAYS` = 30, `BILLING_DELETE_AFTER_DAYS` = 90) and put them in the terms of service.

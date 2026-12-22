@@ -69,10 +69,22 @@ export const envSchema = z
     THROTTLE_AUTH_TTL: z.coerce.number().int().min(1).default(60),
     THROTTLE_AUTH_LIMIT: z.coerce.number().int().min(1).default(10),
 
+    // Billing (Phase 5 / Module 2).
+    BILLING_FAKE_ENABLED: z.enum(['true', 'false']).optional(),
+    STRIPE_ENABLED: z.enum(['true', 'false']).optional(),
     STRIPE_SECRET_KEY: z.string().trim().optional(),
     STRIPE_WEBHOOK_SECRET: z.string().trim().optional(),
+    RAZORPAY_ENABLED: z.enum(['true', 'false']).optional(),
     RAZORPAY_KEY_ID: z.string().trim().optional(),
     RAZORPAY_KEY_SECRET: z.string().trim().optional(),
+    RAZORPAY_WEBHOOK_SECRET: z.string().trim().optional(),
+    BILLING_SELLER_GSTIN: z
+      .string()
+      .trim()
+      .regex(/^([0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])?$/, 'BILLING_SELLER_GSTIN must be a 15-character GSTIN')
+      .optional(),
+    BILLING_INVOICE_PREFIX: z.string().trim().regex(/^[A-Z0-9]{1,6}$/, 'BILLING_INVOICE_PREFIX: 1–6 capitals/digits').optional(),
+    BILLING_SELLER_STATE_CODE: z.string().trim().regex(/^\d{2}$/, 'BILLING_SELLER_STATE_CODE: two-digit GST state code').optional(),
 
     LLM_PROVIDER: z.enum(['openai', 'anthropic', 'regex', 'none']).default('regex'),
     LLM_API_KEY: z.string().trim().optional(),
@@ -93,6 +105,18 @@ export const envSchema = z
           path: [key],
           message: `${key} still contains the development placeholder — set a real secret in production`,
         });
+      }
+    }
+    if (env.BILLING_FAKE_ENABLED === 'true') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['BILLING_FAKE_ENABLED'], message: 'The fake payment provider cannot run in production' });
+    }
+    for (const [flag, keys] of [
+      ['STRIPE_ENABLED', ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']],
+      ['RAZORPAY_ENABLED', ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET']],
+    ] as const) {
+      if (env[flag] !== 'true') continue;
+      for (const key of keys) {
+        if (!env[key]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when ${flag}=true` });
       }
     }
     if (!env.DATABASE_SYSTEM_URL) {

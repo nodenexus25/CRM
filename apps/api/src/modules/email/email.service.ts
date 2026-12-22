@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   buildPaginationMeta,
@@ -44,6 +44,8 @@ import {
   textToHtml,
   unsubscribeUrl,
 } from './tracking';
+import { EntitlementService } from '@/modules/entitlements/entitlement.service';
+import { UsageService } from '@/modules/entitlements/usage.service';
 
 const EMAIL_MESSAGE_INCLUDE = {
   template: { select: { id: true, name: true, key: true } },
@@ -101,6 +103,8 @@ export class EmailService {
     private readonly mailer: MailerService,
     private readonly emailQueue: EmailQueueService,
     private readonly tracking: EmailTrackingService,
+    @Optional() private readonly entitlements?: EntitlementService,
+    @Optional() private readonly usage?: UsageService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -252,6 +256,10 @@ export class EmailService {
       });
     }
 
+    // Each recipient is one email against the plan's daily sending limit.
+    const recipients = input.to.length + input.cc.length + input.bcc.length;
+    await this.entitlements?.assertWithinLimit(tenantId, 'emailsPerDay', recipients);
+
     const content = await this.resolveContent(input);
     const context = await this.resolveMergeContext(input);
 
@@ -290,6 +298,7 @@ export class EmailService {
     });
 
     await this.createTimelineEntry(tenantId, input, message.id, subject, bodyText, userId);
+    await this.usage?.record({ tenantId, key: 'emailsPerDay', quantity: recipients, idempotencyKey: `email:${message.id}` });
 
     try {
       await this.emailQueue.enqueueOutbound({ tenantId, messageId: message.id, userId });

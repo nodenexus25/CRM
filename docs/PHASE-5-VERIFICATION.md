@@ -117,3 +117,117 @@ Module 6 measures the end-to-end effect against the p95 targets.
 - RLS stays `NO FORCE`, so the owner (migrator) bypasses it for the seed and fixtures. Set
   `RLS_FORCE=true` only when the owner never reads tenant data at runtime, which is already
   the case.
+
+---
+
+## Module 1 — Plans, entitlements & usage metering (2026-12-23)
+
+### What shipped
+
+- **Versioned catalogue.** `plan-catalog.ts` defines Starter, Growth, Pro (self-serve) and Enterprise (by quote).
+  - Each plan has INR and USD prices; annual is two months free. Every plan also carries 10 limits, 10 features, overage policies and audit retention.
+  - `syncPlanCatalog` runs at API boot and from the seed. It content-hashes each definition and creates version n+1 only when the definition changed. Subscriptions point at the version they bought (`Subscription.planVersionId`).
+  - Add-on packs: +500 AI parses, +50 GB storage, +1,000 emails a day.
+  - **Prices are placeholders** (LAUNCH-CHECKLIST.md §Pricing).
+- **`EntitlementService`** computes effective entitlements = plan version ⊕ unexpired overrides ⊕ active add-ons.
+  - Results are cached in Redis. The TTL is capped at the next time-based change (trial end, grace end, override expiry).
+  - API: `can`, `limit`, `usage`, `assertFeature`, `assertWithinLimit`, `view`.
+  - A workspace without a subscription (the platform workspace, legacy fixtures) is *unmanaged*: no limits.
+- **Enforcement.**
+  - `EntitlementsGuard` (global, after `PermissionsGuard`):
+    - read-only workspaces answer **402 `WORKSPACE_READ_ONLY`** on every non-GET outside `@AllowWhenReadOnly()` (auth, own profile, notifications, exports, report runs, billing);
+    - `@RequiresFeature` answers **402 `FEATURE_NOT_IN_PLAN`** with the cheapest plan that has the feature. It covers report builder, custom dashboards, scheduled reports, deals and commissions, and only writes and feature screens, never reads.
+  - Limits are checked in services just before the write and answer **402 `PLAN_LIMIT_REACHED`** with `{ key, limit, usage, upgradeTo }`:
+    - seats on invite and reactivate;
+    - active jobs on create and on status change;
+    - candidates on create, résumé intake and import (the whole file is counted);
+    - storage on upload;
+    - emails a day on send;
+    - scheduled reports on create and resume;
+    - custom dashboards on create.
+  - At the AI parse limit, uploads still parse with the offline parser.
+- **Metering.** `UsageService.record` writes idempotent `usage_events` (unique per `(tenant, idempotencyKey)`) and bumps the period counter in the same transaction.
+  - Level limits (seats, jobs, candidates, storage, schedules, dashboards) are counted live, so they cannot drift.
+  - Warnings go out at 80 % and 100 %, once per key and period (`usage_alerts`), in-app and by email to `billing:manage` holders.
+- **Super admin overrides.** `POST/GET/DELETE /admin/tenants/:id/overrides`: raise a limit, toggle a feature, or extend a trial.
+  - A reason is required and an expiry is optional.
+  - Each change is audited in the customer's own audit log.
+- **Web.**
+  - `useEntitlements()`, Settings → Plan & billing (plan, usage meters, plan comparison in INR/USD, monthly/annual).
+  - An access banner shows when the workspace is read-only, suspended or near the end of its trial.
+  - An upgrade prompt explains any 402, wherever it came from.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| typecheck / lint / unit / build | ✅ 5/5 · 0 errors · 102/102 (incl. `entitlements.spec.ts`) · 3/3 |
+| `test/entitlements.e2e-spec.ts` (15 tests, incl. a walk of **every GET route** of a read-only Starter workspace at limit 0, which must never answer 402) | ⏳ written, **not yet run** (Docker was not running on this machine during the session) |
+| Playwright `billing.spec.ts` (plan, meters, comparison) | ⏳ written, not yet run (same reason) |
+
+---
+
+## Module 2 — Billing & payments (2026-12-23)
+
+### What shipped
+
+- **`PaymentProvider`** has three implementations over plain `fetch`, with no SDK.
+  - **Razorpay** (INR): Subscriptions, plus Payment Links for add-ons.
+    - Each seat count is a Razorpay plan, created on demand and cached, because Razorpay prices `amount × quantity`.
+    - Cancellation is *deferred*, because Razorpay cannot undo a cycle-end cancel: we keep the flag ourselves and send the cancel in the last day of the period.
+  - **Stripe** (USD): Checkout, Billing and the Customer Portal.
+  - **Fake**: dev and tests only, refused in production. It plays the hosted page at `/billing/fake-checkout` and sends HMAC-signed webhooks through the real endpoint.
+  - Routing: INR → Razorpay, else Stripe, else fake. Each is switchable by env.
+- **Webhooks.** `POST /billing/webhooks/:provider`.
+  - The raw-body signature is verified (Stripe with a 5-minute replay window). Rotated secrets are accepted as a list.
+  - Each event is stored once (`(provider, eventId)` unique) with personal and payment fields stripped, then queued on `billing` (5 attempts, exponential, then dead-lettered).
+  - Events are applied under a per-workspace advisory lock. An event older than `providerUpdatedAt` never moves a subscription, but an older *payment* is still invoiced.
+  - Super admin: `GET /admin/billing/webhooks`, `POST …/:id/replay`, `GET /admin/billing/drift`.
+- **Lifecycle**, hourly and idempotent (`remindersSent`):
+  - trial reminders on days 7, 11 and 13, then "trial ended";
+  - dunning on days 3 and 6, then read-only after the 7-day grace;
+  - read-only for 30 days → suspended (`suspendedReason = 'billing'`). Admins can still sign in, pay and export; everything else answers 402 `TENANT_SUSPENDED` (`@AllowWhenSuspended`);
+  - suspended for 90 days → deletion scheduled with 14 days' notice (the deletion itself is Module 4);
+  - scheduled downgrades apply on their date.
+  - A payment restores the workspace.
+- **Reconciliation**, nightly: each paid subscription is compared with its provider.
+  - Status, period end and the cancel flag are fixed and recorded.
+  - A seat mismatch is flagged for a person (`billing_drift`).
+- **Self-serve billing** (`/billing`):
+  - summary, billing details (state = place of supply, GSTIN checked against the state);
+  - checkout with seats and a coupon;
+  - change preview and change: upgrades now with a prorated estimate; downgrades at period end, refused while usage exceeds the new limits;
+  - drop a scheduled change; cancel with the exit survey; reactivate;
+  - Stripe portal, add-on purchase, and invoices with PDF download.
+  - Trial plans can be switched freely. Invoice-billed (manual) workspaces cannot self-switch.
+- **GST invoices** (`TF/26-27/000123`, ≤ 16 characters, gap-free per Indian financial year in IST).
+  - The number and the invoice row are written in the webhook's transaction.
+  - Each provider payment is invoiced once.
+  - The invoice is built from the **gross the provider collected**, so its total always equals the payment:
+    - CGST + SGST within the seller's state;
+    - IGST to other states;
+    - 0 % for exports under LUT;
+    - no GST without a seller GSTIN.
+  - Checkout charges the GST-inclusive price, so taxable value = plan price.
+  - The PDF (rule 46 fields) is rendered by the Chromium renderer on first download and stored.
+- **Web:**
+  - choose-a-plan, change-plan (live preview) and cancel dialogs;
+  - reactivate, keep the current plan, update the payment method;
+  - billing details form, invoices table, add-ons card, and the fake hosted page.
+- **Docs:** SECURITY.md (§3 new `asSystem` sites, §6 webhooks), `.env.example`, and the new `LAUNCH-CHECKLIST.md` (§Pricing, §Tax, §Payments).
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit: `gst.spec.ts` (7, incl. gross→invoice re-summing to the paisa for odd amounts), `providers.spec.ts` (10: Stripe/Razorpay/fake signatures, rotation, replay window, tampering, normalisation, sanitising) | ✅ |
+| typecheck / lint / unit / build | ✅ 5/5 · 0 errors · 102/102 · 3/3 |
+| `test/billing.e2e-spec.ts` (15 tests: checkout→ACTIVE with a CGST/SGST invoice, IGST + export, bad signature 400 / unknown provider 404 / duplicate skipped, out-of-order events, past due → recovery, trial switch, prorated upgrade, downgrade refused / scheduled / applied, cancel + reactivate, provider cancel → read-only, reminders once + suspension + pay to restore, reconcile drift, add-on, cross-tenant 404/403, super admin list + replay without double invoicing) | ⏳ written, **not yet run** (Docker not running) |
+| Playwright: signup → choose a plan → fake hosted page → Active + invoice | ⏳ written, not yet run |
+| `[ext]` Razorpay / Stripe test-mode runs | LAUNCH-CHECKLIST.md §Payments |
+
+### Known limitations
+
+- Razorpay upgrades take effect at once but are charged from the next cycle (Razorpay does not invoice the difference); the preview's "due now" is the Stripe figure.
+- Razorpay preset plan ids are assumed GST-inclusive; an INR buyer outside India (rare) would pay the GST-inclusive price.
+- The API process also runs the `billing` worker until Module 6 splits API and worker.

@@ -25,6 +25,8 @@ const ROUTES: { path: string; cookie?: string }[] = [
   { path: '/reports/schedules', cookie: 'tf_rt=warmup' },
   { path: '/goals', cookie: 'tf_rt=warmup' },
   { path: '/deals', cookie: 'tf_rt=warmup' },
+  { path: '/settings/billing', cookie: 'tf_rt=warmup' },
+  { path: '/billing/fake-checkout', cookie: 'tf_rt=warmup' },
 ];
 
 export default async function globalSetup(config: FullConfig): Promise<void> {

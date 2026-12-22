@@ -99,13 +99,19 @@ export class AuthService {
   async signup(input: SignupRequest): Promise<AuthResult> {
     const slug = await this.reserveSlug(input.workspaceSlug ?? slugify(input.companyName));
 
-    const plan = await this.prisma.client.plan.findUnique({ where: { code: input.planCode } });
+    const plan = await this.prisma.client.plan.findUnique({
+      where: { code: input.planCode },
+      include: { versions: { where: { status: 'active' }, orderBy: { version: 'desc' }, take: 1 } },
+    });
     if (!plan) {
       throw new ValidationError('That plan is not available. Pick another plan.');
     }
+    // The trial is the plan version's (14 days unless the catalogue says otherwise).
+    const version = plan.versions[0] ?? null;
+    const trialDays = version?.trialDays ?? TRIAL_DAYS;
 
     const passwordHash = await this.passwords.hash(input.password);
-    const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 86_400_000);
+    const trialEndsAt = new Date(Date.now() + trialDays * 86_400_000);
 
     const tenant = await this.prisma.client.tenant.create({
       data: {
@@ -156,7 +162,10 @@ export class AuthService {
         data: {
           tenantId: tenant.id,
           planId: plan.id,
+          planVersionId: version?.id ?? null,
           status: 'TRIALING',
+          // Billing currency: INR for India, USD everywhere else (Phase 5 provider routing).
+          currency: ['IN', 'INDIA'].includes((input.country ?? '').trim().toUpperCase()) || input.currency === 'INR' ? 'INR' : 'USD',
           trialEndsAt,
           seats: 1,
         },

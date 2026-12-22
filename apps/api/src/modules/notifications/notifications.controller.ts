@@ -13,12 +13,15 @@ import {
 import { ZodBody, ZodQuery } from '@/common/decorators/zod.decorator';
 
 import { NotificationsService } from './notifications.service';
+import { AllowWhenReadOnly, AllowWhenSuspended } from '@/common/decorators/entitlements.decorator';
 
 /**
  * Personal notification feed. No `@RequirePermissions` here: every user may
  * read and clear their own notifications, and the service scopes by `userId`.
  */
 @ApiTags('notifications')
+// Billing notices reach admins of a suspended workspace too.
+@AllowWhenSuspended()
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
@@ -36,12 +39,14 @@ export class NotificationsController {
   }
 
   @Post('read')
+  @AllowWhenReadOnly()
   @ApiOperation({ summary: 'Mark specific notifications read or unread' })
   mark(@ZodBody(markNotificationsSchema) body: MarkNotificationsRequest): Promise<{ updated: number }> {
     return this.notifications.mark(body);
   }
 
   @Post('read-all')
+  @AllowWhenReadOnly()
   @ApiOperation({ summary: 'Mark every notification as read' })
   markAllRead(): Promise<{ updated: number }> {
     return this.notifications.markAllRead();

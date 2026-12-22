@@ -12,6 +12,7 @@ import { RequirePermissions } from '@/common/decorators/require-permissions.deco
 import { ZodBody, ZodParam } from '@/common/decorators/zod.decorator';
 
 import { CommissionsService } from './commissions.service';
+import { RequiresFeature } from '@/common/decorators/entitlements.decorator';
 
 const idParamSchema = z.object({ id: idSchema });
 
@@ -28,6 +29,7 @@ export class CommissionsController {
   }
 
   @Put()
+  @RequiresFeature('commissions')
   @RequirePermissions('commission:manage')
   @ApiOperation({ summary: 'Replace the commission splits on a placement (total ≤ 100%)' })
   replace(

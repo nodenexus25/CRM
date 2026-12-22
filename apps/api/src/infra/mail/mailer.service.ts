@@ -20,7 +20,8 @@ export type MailTemplate =
   | 'task-assigned'
   | 'goal-update'
   | 'report-delivery'
-  | 'export-ready';
+  | 'export-ready'
+  | 'billing-notice';
 
 export interface MailAttachment {
   filename: string;

@@ -44,7 +44,7 @@ export function getRlsPrisma(): PrismaClient {
  * second. Wiping them would leave later suites unable to provision roles or
  * sign a workspace up, for no benefit.
  */
-const REFERENCE_TABLES = new Set(['permissions', 'plans']);
+const REFERENCE_TABLES = new Set(['permissions', 'plans', 'plan_versions', 'add_on_packs']);
 
 /**
  * Every table in the public schema, discovered at runtime rather than listed by

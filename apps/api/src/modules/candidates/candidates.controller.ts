@@ -36,6 +36,7 @@ import {
 import { ZodBody, ZodParam, ZodQuery } from '@/common/decorators/zod.decorator';
 
 import { CandidatesService } from './candidates.service';
+import { AllowWhenReadOnly } from '@/common/decorators/entitlements.decorator';
 
 const idParamSchema = z.object({ id: idSchema });
 const childParamSchema = z.object({ id: idSchema, childId: idSchema });
@@ -73,6 +74,7 @@ export class CandidatesController {
   }
 
   @Post('duplicates')
+  @AllowWhenReadOnly()
   @RequireAnyPermission(...READ)
   @ApiOperation({ summary: 'Check for likely duplicates before saving' })
   duplicates(

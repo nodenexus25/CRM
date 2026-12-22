@@ -138,6 +138,19 @@ export const queryKeys = {
     summary: (query: Partial<DealQuery>) => ['deals', 'summary', query] as const,
   },
 
+  entitlements: {
+    all: ['entitlements'] as const,
+    view: () => ['entitlements', 'view'] as const,
+    history: (key: string, months: number) => ['entitlements', 'history', key, months] as const,
+    plans: (currency?: string) => ['plans', currency ?? 'all'] as const,
+  },
+  billing: {
+    all: ['billing'] as const,
+    summary: () => ['billing', 'summary'] as const,
+    invoices: () => ['billing', 'invoices'] as const,
+    fakeSession: (sessionId: string) => ['billing', 'fake-session', sessionId] as const,
+  },
+
   exchangeRates: {
     all: ['exchange-rates'] as const,
     list: (query: Record<string, unknown>) => ['exchange-rates', 'list', query] as const,

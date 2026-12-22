@@ -92,6 +92,16 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'AuditLog',
   // AI
   'CandidateEmbedding',
+  // Entitlements & usage (Phase 5)
+  'TenantEntitlementOverride',
+  'TenantAddOn',
+  'UsageEvent',
+  'UsageCounter',
+  'UsageAlert',
+  // Billing (Phase 5)
+  'BillingDetails',
+  'CouponRedemption',
+  'CancellationFeedback',
 ]);
 
 /**
@@ -105,6 +115,15 @@ export const PLATFORM_MODELS: ReadonlySet<string> = new Set([
   'Permission',
   // Super-admin operations view of permanently failed jobs (all workspaces).
   'DeadLetterJob',
+  // Plan catalogue (Phase 5): revisions and purchasable add-on packs.
+  'PlanVersion',
+  'AddOnPack',
+  // Billing (Phase 5): coupons are a catalogue; webhook log, drift and invoice
+  // numbering are platform operations rows (tenantId, where present, is a label).
+  'Coupon',
+  'BillingWebhookEvent',
+  'BillingDrift',
+  'InvoiceNumberSequence',
 ]);
 
 /**

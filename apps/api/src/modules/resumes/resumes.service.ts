@@ -1,5 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type CandidateResume } from '@prisma/client';
 import type { Queue } from 'bullmq';
@@ -59,6 +59,8 @@ import {
 } from './resume-text-extractor';
 import { selectResumeParser, type AiConfig } from './resume-parser';
 import { normalizeResumeSkills } from './skill-dictionary';
+import { EntitlementService } from '@/modules/entitlements/entitlement.service';
+import { UsageService } from '@/modules/entitlements/usage.service';
 
 /**
  * The extended client's transaction type. `$transaction` hands back the
@@ -135,6 +137,8 @@ export class ResumesService {
     private readonly candidates: CandidatesService,
     private readonly config: ConfigService<AppConfig, true>,
     @InjectQueue(QUEUE_NAMES.resumeParse) private readonly parseQueue: Queue<ResumeParseJob>,
+    @Optional() private readonly entitlements?: EntitlementService,
+    @Optional() private readonly usage?: UsageService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -151,6 +155,7 @@ export class ResumesService {
     const userId = requireUser();
     const ttl = this.config.get('storage', { infer: true }).signedUrlTtl;
 
+    await this.entitlements?.assertWithinLimit(tenantId, 'storageGb', input.sizeBytes / 1024 ** 3);
     const storageKey = this.storage.buildKey(RESUME_STORAGE_PREFIX, tenantId, input.fileName);
     // Build the URL first: a storage outage must not leave an orphan row behind.
     const uploadUrl = await this.storage.getSignedPutUrl(storageKey, input.mimeType, ttl);
@@ -442,6 +447,7 @@ export class ResumesService {
       candidateId = target.id;
       await this.applyToExistingCandidate(tenantId, candidateId, parsed, input, applied);
     } else {
+      await this.entitlements?.assertWithinLimit(tenantId, 'candidates', 1);
       candidateId = await this.createCandidateFromResume(tenantId, userId, parsed, input, applied);
       created = true;
     }
@@ -543,11 +549,12 @@ export class ResumesService {
       const choice = resumeParserChoiceSchema.safeParse(job.parser).success
         ? (job.parser as 'auto' | 'llm' | 'regex')
         : 'auto';
-      const output = await this.parseWithFallback(extracted.text, resume.fileName, choice, job.resumeId);
+      const output = await this.parseWithFallback(extracted.text, resume.fileName, await this.withinAiQuota(job.tenantId, choice), job.resumeId);
 
       const normalizedSkills = normalizeResumeSkills(output.data.skills);
       const parsedData = resumeParsedDataSchema.parse({ ...output.data, normalizedSkills });
 
+      const parsedAt = new Date();
       await this.prisma.client.candidateResume.update({
         where: { id: job.resumeId },
         data: {
@@ -555,13 +562,21 @@ export class ResumesService {
           extractedText: extracted.text,
           parsedData: parsedData as unknown as Prisma.InputJsonValue,
           parseError: null,
-          parsedAt: new Date(),
+          parsedAt,
           parserUsed: output.parserUsed,
           parserConfidence: output.confidence,
           parseDurationMs: Date.now() - startedAt,
         },
       });
 
+      if (output.parserUsed === 'llm') {
+        await this.usage?.record({
+          tenantId: job.tenantId,
+          key: 'aiParsesPerMonth',
+          idempotencyKey: `resume-parse:${job.resumeId}:${parsedAt.toISOString()}`,
+          occurredAt: parsedAt,
+        });
+      }
       await this.audit.record({
         action: 'UPDATE',
         entity: RESUME_ENTITY,
@@ -575,6 +590,23 @@ export class ResumesService {
         }`,
       );
       await this.markFailed(job.resumeId, startedAt, 'Parsing failed. The file may be corrupt or unsupported.');
+    }
+  }
+
+  /**
+   * The AI parser is metered (`aiParsesPerMonth`). At the limit, the parse
+   * still happens, with the offline parser, so an upload never fails because
+   * of the plan; the admins have already been warned at 80 % and 100 %.
+   */
+  private async withinAiQuota(tenantId: string, choice: 'auto' | 'llm' | 'regex'): Promise<'auto' | 'llm' | 'regex'> {
+    if (choice === 'regex' || !this.entitlements) return choice;
+    if (selectResumeParser(choice, this.aiConfig()).name !== 'llm') return choice;
+    try {
+      await this.entitlements.assertWithinLimit(tenantId, 'aiParsesPerMonth', 1);
+      return choice;
+    } catch {
+      this.logger.log(`AI parse quota reached for ${tenantId}; using the offline parser`);
+      return 'regex';
     }
   }
 

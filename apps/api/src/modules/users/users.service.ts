@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 
@@ -33,6 +33,8 @@ import { EmailQueueService } from '@/infra/queue/email-queue.service';
 import { PasswordService } from '@/modules/auth/password.service';
 import { generateOpaqueToken, hashOpaqueToken } from '@/modules/auth/token-hash.util';
 import { RbacService } from '@/modules/rbac/rbac.service';
+import { EntitlementService } from '@/modules/entitlements/entitlement.service';
+import { UsageService } from '@/modules/entitlements/usage.service';
 
 const INVITE_TTL_DAYS = 7;
 const SORTABLE_FIELDS = new Set([
@@ -90,6 +92,8 @@ export class UsersService {
     private readonly mail: EmailQueueService,
     private readonly audit: AuditService,
     private readonly config: ConfigService<AppConfig, true>,
+    @Optional() private readonly entitlements?: EntitlementService,
+    @Optional() private readonly usage?: UsageService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -212,6 +216,8 @@ export class UsersService {
     if (existing && existing.deletedAt === null) {
       throw new ConflictError(`${input.email} is already a member of this workspace.`);
     }
+    // An invited user takes a seat (they count from the moment they are invited).
+    await this.entitlements?.assertWithinLimit(tenantId, 'seats', 1);
 
     const [roles, tenant] = await Promise.all([
       this.requireRoles(input.roleIds),
@@ -562,6 +568,7 @@ export class UsersService {
     if (target.deletedAt === null) {
       throw new ValidationError('That user is already active.');
     }
+    await this.entitlements?.assertWithinLimit(requireTenant(), 'seats', 1);
 
     await this.prisma.client.user.update({
       where: { id: userId },

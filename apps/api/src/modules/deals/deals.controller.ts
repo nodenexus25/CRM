@@ -19,6 +19,7 @@ import { RequirePermissions } from '@/common/decorators/require-permissions.deco
 import { ZodBody, ZodParam, ZodQuery } from '@/common/decorators/zod.decorator';
 
 import { DealsService } from './deals.service';
+import { RequiresFeature } from '@/common/decorators/entitlements.decorator';
 
 const idParamSchema = z.object({ id: idSchema });
 
@@ -49,6 +50,7 @@ export class DealsController {
   }
 
   @Post()
+  @RequiresFeature('deals')
   @RequirePermissions('deal:create')
   @Audit({ action: 'CREATE', entity: 'Deal', description: 'Created a deal' })
   @ApiOperation({ summary: 'Create a deal' })
@@ -57,6 +59,7 @@ export class DealsController {
   }
 
   @Patch(':id')
+  @RequiresFeature('deals')
   @RequirePermissions('deal:update')
   @Audit({ action: 'UPDATE', entity: 'Deal', description: 'Updated a deal' })
   @ApiOperation({ summary: 'Edit a deal or move it to another stage' })

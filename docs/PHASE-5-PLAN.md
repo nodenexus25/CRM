@@ -191,7 +191,7 @@ the new limits. Seats: adding prorates on Stripe; on Razorpay it takes effect at
 
 ### 3.4 Invoices (India GST)
 
-`InvoiceNumberSequence (financialYear, prefix, next)` → `TF/2026-27/000123`, gap-free, allocated
+`InvoiceNumberSequence (financialYear, prefix, next)` → `TF/26-27/000123` (GST rule 46 caps the number at 16 characters, so the year is printed short), gap-free, allocated
 inside the invoice transaction. Seller details (legal name, address, GSTIN, state code, SAC,
 LUT reference) come from `BILLING_SELLER_*` env. Tax:
 

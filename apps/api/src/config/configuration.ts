@@ -20,6 +20,27 @@ export interface AppConfig {
   port: number;
 
   database: { url: string; systemUrl: string };
+
+  /** Phase 5 billing: providers, seller tax details, lifecycle windows. */
+  billing: {
+    fake: { enabled: boolean; webhookSecret: string };
+    stripe: { enabled: boolean; secretKey: string; webhookSecret: string; apiBase: string };
+    razorpay: { enabled: boolean; keyId: string; keySecret: string; webhookSecret: string; apiBase: string };
+    seller: {
+      legalName: string;
+      address: string;
+      gstin: string | null;
+      stateCode: string;
+      sacCode: string;
+      lutReference: string | null;
+      gstRate: number;
+      invoicePrefix: string;
+    };
+    trialReminderDays: number[];
+    pastDueGraceDays: number;
+    suspendAfterDays: number;
+    deleteAfterDays: number;
+  };
   redis: { url: string };
 
   /** Chromium used for PDF rendering; empty = the browser Playwright installed. */
@@ -70,12 +91,6 @@ export interface AppConfig {
 
   throttle: { ttl: number; limit: number; authTtl: number; authLimit: number };
 
-  billing: {
-    stripeSecretKey?: string;
-    stripeWebhookSecret?: string;
-    razorpayKeyId?: string;
-    razorpayKeySecret?: string;
-  };
 
   ai: {
     provider: 'openai' | 'anthropic' | 'regex' | 'none';
@@ -115,6 +130,45 @@ export function configuration(): AppConfig {
     port: Number(env.PORT ?? 4000),
 
     database: { url: env.DATABASE_URL ?? '', systemUrl: env.DATABASE_SYSTEM_URL || env.DATABASE_URL || '' },
+
+    billing: {
+      // The fake provider backs local development and the test suites; it can
+      // never be on in production (validation refuses it).
+      fake: {
+        enabled: (env.BILLING_FAKE_ENABLED ?? (nodeEnv === 'production' ? 'false' : 'true')) === 'true',
+        webhookSecret: env.BILLING_FAKE_WEBHOOK_SECRET ?? 'fake-billing-webhook-secret-dev-only',
+      },
+      stripe: {
+        enabled: env.STRIPE_ENABLED === 'true',
+        secretKey: env.STRIPE_SECRET_KEY ?? '',
+        webhookSecret: env.STRIPE_WEBHOOK_SECRET ?? '',
+        apiBase: env.STRIPE_API_BASE ?? 'https://api.stripe.com',
+      },
+      razorpay: {
+        enabled: env.RAZORPAY_ENABLED === 'true',
+        keyId: env.RAZORPAY_KEY_ID ?? '',
+        keySecret: env.RAZORPAY_KEY_SECRET ?? '',
+        webhookSecret: env.RAZORPAY_WEBHOOK_SECRET ?? '',
+        apiBase: env.RAZORPAY_API_BASE ?? 'https://api.razorpay.com',
+      },
+      seller: {
+        legalName: env.BILLING_SELLER_LEGAL_NAME ?? 'TalentFlow (set BILLING_SELLER_LEGAL_NAME)',
+        address: env.BILLING_SELLER_ADDRESS ?? '',
+        gstin: env.BILLING_SELLER_GSTIN?.trim() || null,
+        stateCode: env.BILLING_SELLER_STATE_CODE ?? '29',
+        sacCode: env.BILLING_SAC_CODE ?? '998314',
+        lutReference: env.BILLING_LUT_REFERENCE?.trim() || null,
+        gstRate: Number(env.BILLING_GST_RATE ?? 18),
+        invoicePrefix: env.BILLING_INVOICE_PREFIX ?? 'TF',
+      },
+      trialReminderDays: (env.BILLING_TRIAL_REMINDER_DAYS ?? '7,11,13')
+        .split(',')
+        .map((value) => Number(value.trim()))
+        .filter((value) => Number.isFinite(value) && value > 0),
+      pastDueGraceDays: Number(env.BILLING_PAST_DUE_GRACE_DAYS ?? 7),
+      suspendAfterDays: Number(env.BILLING_SUSPEND_AFTER_DAYS ?? 30),
+      deleteAfterDays: Number(env.BILLING_DELETE_AFTER_DAYS ?? 90),
+    },
     redis: { url: env.REDIS_URL ?? 'redis://localhost:6380' },
 
     pdf: {
@@ -179,13 +233,6 @@ export function configuration(): AppConfig {
       limit: Number(env.THROTTLE_LIMIT ?? 120),
       authTtl: Number(env.THROTTLE_AUTH_TTL ?? 60),
       authLimit: Number(env.THROTTLE_AUTH_LIMIT ?? 10),
-    },
-
-    billing: {
-      stripeSecretKey: env.STRIPE_SECRET_KEY || undefined,
-      stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET || undefined,
-      razorpayKeyId: env.RAZORPAY_KEY_ID || undefined,
-      razorpayKeySecret: env.RAZORPAY_KEY_SECRET || undefined,
     },
 
     ai: {

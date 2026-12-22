@@ -93,7 +93,10 @@ export class SessionService {
     if (!tenant) {
       throw new TenantRequiredError('This workspace no longer exists.');
     }
-    if (SUSPENDED_TENANT_STATUSES.has(tenant.status)) {
+    // Suspended for non-payment: admins may still sign in to pay and export
+    // (EntitlementsGuard confines them to those routes). Any other suspension
+    // or a cancelled workspace locks everyone out.
+    if (SUSPENDED_TENANT_STATUSES.has(tenant.status) && !(tenant.status === 'SUSPENDED' && tenant.suspendedReason === 'billing')) {
       throw new TenantSuspendedError();
     }
     return tenant;

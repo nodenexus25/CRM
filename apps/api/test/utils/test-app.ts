@@ -39,7 +39,7 @@ export async function createTestApp(): Promise<TestApp> {
 
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
 
-  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
 
   app.use(cookieParser());
   app.use(requestContextMiddleware);

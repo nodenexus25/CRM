@@ -159,3 +159,39 @@ export class PlanLimitError extends AppError {
     });
   }
 }
+
+/** 402 — the write would take the workspace past a plan limit (Phase 5). */
+export class PlanLimitReachedError extends AppError {
+  constructor(message: string, details: unknown) {
+    super(message, {
+      status: HttpStatus.PAYMENT_REQUIRED,
+      code: ERROR_CODES.PLAN_LIMIT_REACHED,
+      details,
+      nextAction: 'UPGRADE_PLAN',
+    });
+  }
+}
+
+/** 402 — the route needs a feature the workspace's plan does not include. */
+export class FeatureNotInPlanError extends AppError {
+  constructor(message: string, details: unknown) {
+    super(message, {
+      status: HttpStatus.PAYMENT_REQUIRED,
+      code: ERROR_CODES.FEATURE_NOT_IN_PLAN,
+      details,
+      nextAction: 'UPGRADE_PLAN',
+    });
+  }
+}
+
+/** 402 — trial ended or payment overdue: reads and exports keep working, writes do not. */
+export class WorkspaceReadOnlyError extends AppError {
+  constructor(message: string, details?: unknown) {
+    super(message, {
+      status: HttpStatus.PAYMENT_REQUIRED,
+      code: ERROR_CODES.WORKSPACE_READ_ONLY,
+      details,
+      nextAction: 'UPGRADE_PLAN',
+    });
+  }
+}

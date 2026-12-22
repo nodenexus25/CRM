@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import {
@@ -27,6 +27,7 @@ import { PrismaService } from '@/infra/prisma/prisma.service';
 import type { TenantScopedClient } from '@/infra/prisma/tenancy.extension';
 
 import { buildDedupeKey, compileBooleanQuery, normalizeEmail, normalizeLinkedin, normalizePhone } from './candidate-search';
+import { EntitlementService } from '@/modules/entitlements/entitlement.service';
 
 /**
  * The extended client's transaction type. `$transaction` hands back the
@@ -176,6 +177,7 @@ export class CandidatesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly entitlements?: EntitlementService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -235,6 +237,7 @@ export class CandidatesService {
   async create(input: CreateCandidateRequest): Promise<CandidateDetail> {
     const tenantId = requireTenant();
     const userId = requestContext.userId ?? null;
+    await this.entitlements?.assertWithinLimit(tenantId, 'candidates', 1);
 
     await this.assertUsersExist(compact([input.ownerId]));
     await this.assertSkillsExist(input.skills.map((skill) => skill.skillId));

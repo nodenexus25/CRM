@@ -28,6 +28,7 @@ import { ReportExportService, exportFilename, type ExportTable } from '@/modules
 
 import { DIRECT_EXPORT_LIMIT, ReportBuilderService } from './report-builder.service';
 import { SavedReportsService } from './saved-reports.service';
+import { AllowWhenReadOnly, RequiresFeature } from '@/common/decorators/entitlements.decorator';
 
 const REPORT_READERS = ['report:view_own', 'report:view_team', 'report:view_all', 'report:build'] as const;
 
@@ -75,6 +76,8 @@ export class ReportBuilderController {
   }
 
   @Post('run')
+  @AllowWhenReadOnly()
+  @RequiresFeature('reportBuilder')
   @HttpCode(200)
   @RequirePermissions('report:build')
   @ApiOperation({ summary: 'Run an unsaved report definition (up to 1,000 rows)' })
@@ -112,6 +115,7 @@ export class SavedReportsController {
   }
 
   @Post()
+  @RequiresFeature('reportBuilder')
   @RequirePermissions('report:build')
   @Audit({ action: 'CREATE', entity: 'SavedReport', description: 'Saved a custom report' })
   @ApiOperation({ summary: 'Save a custom report' })
@@ -127,6 +131,7 @@ export class SavedReportsController {
   }
 
   @Patch(':id')
+  @RequiresFeature('reportBuilder')
   @RequirePermissions('report:build')
   @Audit({ action: 'UPDATE', entity: 'SavedReport', description: 'Changed a custom report' })
   @ApiOperation({ summary: 'Rename, re-share or redefine a saved report (owner only)' })
@@ -146,6 +151,7 @@ export class SavedReportsController {
   }
 
   @Post(':id/duplicate')
+  @RequiresFeature('reportBuilder')
   @RequirePermissions('report:build')
   @Audit({ action: 'CREATE', entity: 'SavedReport', description: 'Duplicated a custom report' })
   @ApiOperation({ summary: 'Copy a saved report into a private one you own' })

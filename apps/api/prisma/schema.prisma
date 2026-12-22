@@ -56,6 +56,8 @@ enum PaymentProvider {
   STRIPE
   RAZORPAY
   MANUAL
+  /// Local development and tests only (refused in production).
+  FAKE
 }
 
 enum InvoiceStatus {
@@ -459,16 +461,169 @@ model Plan {
   updatedAt DateTime @updatedAt
 
   subscriptions Subscription[]
+  versions      PlanVersion[]
 
   @@index([isPublic, sortOrder])
   @@map("plans")
+}
+
+/// One immutable revision of a plan's prices, limits and features (Phase 5).
+/// A change to the catalogue creates version n+1; subscribers keep the version
+/// they bought until they change plan or renew onto the current one.
+model PlanVersion {
+  id      String @id @default(cuid())
+  planId  String
+  version Int
+
+  /// draft | active | retired. Exactly one `active` per plan.
+  status String @default("active")
+
+  trialDays          Int @default(14)
+  /// `PlanPrice[]`: currency × interval, minor units, included seats, provider ids.
+  prices             Json @default("[]")
+  /// `PlanLimits`: limit key → number | null (unlimited).
+  limits             Json @default("{}")
+  /// `PlanFeatures`: feature key → boolean.
+  features           Json @default("{}")
+  /// limit key → 'block' | 'allow'. Missing keys block.
+  overage            Json @default("{}")
+  auditRetentionDays Int  @default(90)
+  /// sha256 of the canonical content; the catalogue sync creates a version only when it changes.
+  contentHash        String
+
+  createdAt   DateTime  @default(now())
+  activatedAt DateTime?
+  retiredAt   DateTime?
+
+  plan          Plan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  subscriptions Subscription[]
+
+  @@unique([planId, version])
+  @@index([planId, status])
+  @@map("plan_versions")
+}
+
+/// Super admin grant that changes one entitlement for one workspace (audited).
+model TenantEntitlementOverride {
+  id       String @id @default(cuid())
+  tenantId String
+
+  /// limit | feature | trial
+  kind  String
+  key   String
+  /// limit: new limit (null = unlimited); feature: 1 on / 0 off; trial: extra days.
+  value Int?
+
+  reason      String
+  grantedById String?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, revokedAt])
+  @@map("tenant_entitlement_overrides")
+}
+
+/// A purchasable top-up (platform catalogue), e.g. +500 AI parses or +10 GB.
+model AddOnPack {
+  id       String  @id @default(cuid())
+  code     String  @unique
+  name     String
+  /// The limit it raises.
+  limitKey String
+  quantity Int
+  /// [{ currency, amountMinor }]
+  prices   Json    @default("[]")
+  /// month: lasts the billing month it is bought in; recurring: until cancelled.
+  term     String  @default("month")
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchases TenantAddOn[]
+
+  @@map("add_on_packs")
+}
+
+model TenantAddOn {
+  id       String @id @default(cuid())
+  tenantId String
+  packId   String
+
+  /// Units granted (pack quantity × packs bought).
+  quantity    Int
+  /// active | cancelled | expired
+  status      String    @default("active")
+  startsAt    DateTime  @default(now())
+  endsAt      DateTime?
+  providerRef String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pack   AddOnPack @relation(fields: [packId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, status])
+  @@map("tenant_add_ons")
+}
+
+/// One metered unit of consumption. `idempotencyKey` makes retries free.
+model UsageEvent {
+  id             String   @id @default(cuid())
+  tenantId       String
+  key            String
+  quantity       Int      @default(1)
+  idempotencyKey String
+  occurredAt     DateTime @default(now())
+  metadata       Json?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, key, occurredAt])
+  @@map("usage_events")
+}
+
+/// Aggregate of `UsageEvent` per key and period ('2026-12' monthly, '2026-12-22' daily).
+model UsageCounter {
+  tenantId  String
+  key       String
+  period    String
+  quantity  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([tenantId, key, period])
+  @@map("usage_counters")
+}
+
+/// Claim-once marker so each 80 % / 100 % warning is sent once per period.
+model UsageAlert {
+  id        String   @id @default(cuid())
+  tenantId  String
+  key       String
+  period    String
+  threshold Int
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, key, period, threshold])
+  @@map("usage_alerts")
 }
 
 model Subscription {
   id       String  @id @default(cuid())
   tenantId String  @unique
   planId   String
+  /// The plan revision whose limits and prices apply (null = the plan's active version).
+  planVersionId String?
   status   SubscriptionStatus @default(TRIALING)
+  currency String @default("USD")
 
   provider PaymentProvider @default(MANUAL)
   interval BillingInterval @default(MONTHLY)
@@ -482,13 +637,27 @@ model Subscription {
 
   providerCustomerId     String?
   providerSubscriptionId String?
+  /// Timestamp of the newest provider event applied; older events are ignored (order safety).
+  providerUpdatedAt      DateTime?
+
+  /// When the subscription first went past due (dunning and the read-only grace count from here).
+  pastDueSince DateTime?
+  /// Downgrade / interval change scheduled for the period end.
+  pendingPlanVersionId String?
+  pendingSeats         Int?
+  pendingInterval      BillingInterval?
+  pendingChangeAt      DateTime?
+  /// Lifecycle bookkeeping, so each reminder is sent once.
+  remindersSent        String[]  @default([])
+  couponCode           String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  plan     Plan       @relation(fields: [planId], references: [id], onDelete: Restrict)
-  invoices Invoice[]
+  plan        Plan         @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planVersion PlanVersion? @relation(fields: [planVersionId], references: [id], onDelete: SetNull)
+  invoices    Invoice[]
 
   @@index([status])
   @@index([planId])
@@ -519,8 +688,27 @@ model Invoice {
   paidAt      DateTime?
 
   providerInvoiceId String?
+  providerPaymentId String?
   hostedInvoiceUrl  String?
   pdfUrl            String?
+  /// Storage key of the rendered tax-invoice PDF.
+  pdfKey            String?
+
+  /// GST (India). `taxType`: CGST_SGST | IGST | EXPORT_LUT | NONE.
+  financialYear  String?
+  sequence       Int?
+  taxType        String  @default("NONE")
+  cgstCents      Int     @default(0)
+  sgstCents      Int     @default(0)
+  igstCents      Int     @default(0)
+  sacCode        String?
+  placeOfSupply  String?
+  lutReference   String?
+  sellerGstin    String?
+  buyerName      String?
+  buyerGstin     String?
+  /// Snapshot of the billing address at issue time.
+  buyerAddress   Json?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -529,6 +717,10 @@ model Invoice {
   tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
 
+  /// Gap-free GST numbering: one invoice per (financial year, sequence).
+  @@unique([financialYear, sequence])
+  /// A provider payment is invoiced once, however often its webhook arrives.
+  @@unique([provider, providerPaymentId])
   @@index([tenantId, status])
   @@index([tenantId, issuedAt])
   @@map("invoices")
@@ -632,6 +824,17 @@ model Tenant {
   exportJobs        ExportJob[]
   reportSchedules   ReportSchedule[]
   reportDeliveries  ReportDelivery[]
+  entitlementOverrides TenantEntitlementOverride[]
+  addOns            TenantAddOn[]
+  usageEvents       UsageEvent[]
+  usageCounters     UsageCounter[]
+  usageAlerts       UsageAlert[]
+  billingDetails    BillingDetails?
+  couponRedemptions CouponRedemption[]
+  cancellationFeedback CancellationFeedback[]
+
+  /// Set when the lifecycle sweep schedules deletion of an unpaid workspace.
+  deletionScheduledAt DateTime?
 
   @@index([status])
   @@index([deletedAt])
@@ -2847,4 +3050,143 @@ model DeadLetterJob {
   @@index([resolvedAt, failedAt])
   @@index([tenantId])
   @@map("dead_letter_jobs")
+}
+
+
+// =============================================================================
+// Billing (Phase 5 / Module 2)
+// =============================================================================
+
+/// Who the tax invoice is addressed to. One per workspace.
+model BillingDetails {
+  id       String @id @default(cuid())
+  tenantId String @unique
+
+  legalName    String
+  email        String
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  /// Indian state name and two-digit GST state code (e.g. "Karnataka", "29").
+  state        String?
+  stateCode    String?
+  postalCode   String?
+  /// ISO 3166-1 alpha-2.
+  country      String  @default("IN")
+  gstin        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("billing_details")
+}
+
+/// A discount code (platform catalogue).
+model Coupon {
+  id             String    @id @default(cuid())
+  code           String    @unique
+  description    String?
+  percentOff     Int?
+  amountOffMinor Int?
+  currency       String?
+  /// once | repeating | forever
+  duration       String    @default("once")
+  durationMonths Int?
+  maxRedemptions Int?
+  redeemedCount  Int       @default(0)
+  /// Plan codes it applies to; empty = all.
+  appliesToPlans String[]  @default([])
+  expiresAt      DateTime?
+  isActive       Boolean   @default(true)
+  stripeCouponId   String?
+  razorpayOfferId  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  redemptions CouponRedemption[]
+
+  @@map("coupons")
+}
+
+model CouponRedemption {
+  id         String   @id @default(cuid())
+  tenantId   String
+  couponId   String
+  redeemedAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
+
+  @@unique([couponId, tenantId])
+  @@map("coupon_redemptions")
+}
+
+/// Every provider webhook received, verified and de-duplicated (platform).
+model BillingWebhookEvent {
+  id         String    @id @default(cuid())
+  provider   String
+  eventId    String
+  type       String
+  /// The event's own timestamp, for order safety.
+  occurredAt DateTime
+  receivedAt DateTime  @default(now())
+  /// received | processed | ignored | failed
+  status     String    @default("received")
+  attempts   Int       @default(0)
+  error      String?
+  processedAt DateTime?
+  tenantId   String?
+  /// Sanitised payload (no card or personal data) for replay.
+  payload    Json
+  payloadHash String
+
+  @@unique([provider, eventId])
+  @@index([status, receivedAt])
+  @@index([tenantId])
+  @@map("billing_webhook_events")
+}
+
+/// Nightly reconciliation found our state and the provider's disagree (platform).
+model BillingDrift {
+  id             String    @id @default(cuid())
+  tenantId       String
+  subscriptionId String
+  field          String
+  ours           String?
+  theirs         String?
+  fixed          Boolean   @default(false)
+  detectedAt     DateTime  @default(now())
+  resolvedAt     DateTime?
+
+  @@index([resolvedAt, detectedAt])
+  @@map("billing_drift")
+}
+
+/// Gap-free invoice numbering per Indian financial year (platform).
+model InvoiceNumberSequence {
+  financialYear String   @id
+  prefix        String
+  next          Int      @default(1)
+  updatedAt     DateTime @updatedAt
+
+  @@map("invoice_number_sequences")
+}
+
+/// Exit survey on cancellation.
+model CancellationFeedback {
+  id             String   @id @default(cuid())
+  tenantId       String
+  subscriptionId String
+  reason         String
+  comment        String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("cancellation_feedback")
 }

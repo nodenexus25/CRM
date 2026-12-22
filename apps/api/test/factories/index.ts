@@ -14,6 +14,7 @@ import {
 } from '@talentflow/types';
 
 import { getSystemPrisma } from '../utils/db';
+import { syncPlanCatalog } from '../../src/modules/entitlements/plan-catalog-sync';
 
 /**
  * Fixture builders.
@@ -69,29 +70,42 @@ export async function createTenant(
 }
 
 /**
- * Plans are catalogue rows that `prisma db seed` normally creates in the
- * development database. The test database is migrated but never seeded, and
- * signing a workspace up resolves a plan by code — so the codes the signup
- * schema accepts have to exist here too. Idempotent, and `plans` is excluded
- * from truncation so this runs at most once per database.
+ * Plans are catalogue rows that the API syncs at boot (`PlanCatalogService`)
+ * and the seed writes in development. Suites that touch the database before an
+ * app boots still need them, so this runs the same sync. Idempotent; `plans`,
+ * `plan_versions` and `add_on_packs` survive truncation.
  */
-const PLAN_CODES = [
-  ['STARTER', 'Starter'],
-  ['GROWTH', 'Growth'],
-  ['PRO', 'Pro'],
-  ['ENTERPRISE', 'Enterprise'],
-] as const;
-
 export async function ensurePlanCatalogue(): Promise<void> {
-  const prisma = getSystemPrisma();
+  await syncPlanCatalog(getSystemPrisma());
+}
 
-  for (const [index, [code, name]] of PLAN_CODES.entries()) {
-    await prisma.plan.upsert({
-      where: { code },
-      update: {},
-      create: { code, name, sortOrder: index + 1 },
-    });
-  }
+/** Puts a workspace on a plan (latest version) with a subscription in the given state. */
+export async function subscribeTenant(
+  tenantId: string,
+  planCode: 'STARTER' | 'GROWTH' | 'PRO' | 'ENTERPRISE',
+  overrides: Partial<Prisma.SubscriptionUncheckedCreateInput> = {},
+) {
+  await ensurePlanCatalogue();
+  const prisma = getSystemPrisma();
+  const plan = await prisma.plan.findUniqueOrThrow({
+    where: { code: planCode },
+    include: { versions: { where: { status: 'active' }, orderBy: { version: 'desc' }, take: 1 } },
+  });
+  const data = {
+    planId: plan.id,
+    planVersionId: plan.versions[0]?.id ?? null,
+    status: 'ACTIVE' as const,
+    currency: 'USD',
+    seats: 1,
+    currentPeriodStart: new Date(Date.now() - 86_400_000),
+    currentPeriodEnd: new Date(Date.now() + 29 * 86_400_000),
+    ...overrides,
+  };
+  return prisma.subscription.upsert({
+    where: { tenantId },
+    update: data,
+    create: { tenantId, ...data },
+  });
 }
 
 /**

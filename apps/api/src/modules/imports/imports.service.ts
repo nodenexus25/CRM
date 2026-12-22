@@ -1,5 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type ImportJob, type ImportTemplate } from '@prisma/client';
 import type { Queue } from 'bullmq';
@@ -47,6 +47,7 @@ import { StorageService } from '@/infra/storage/storage.service';
 import { readTabularFile } from './import-file-reader';
 import { coerceRow, suggestMapping } from './import-fields';
 import { ImportWriter, type ImportWriteOptions } from './import-writer';
+import { EntitlementService } from '@/modules/entitlements/entitlement.service';
 
 /**
  * CSV/Excel import (Phase 2, Module 7).
@@ -110,6 +111,7 @@ export class ImportsService {
     private readonly writer: ImportWriter,
     private readonly config: ConfigService<AppConfig, true>,
     @InjectQueue(QUEUE_NAMES.import) private readonly importQueue: Queue<ImportJobPayload>,
+    @Optional() private readonly entitlements?: EntitlementService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -344,6 +346,10 @@ export class ImportsService {
 
     if (job.status !== 'PENDING' && job.status !== 'MAPPING') {
       throw new ConflictError('This import has already been started.');
+    }
+    // Every row could become a new candidate; the preview counted them.
+    if (job.entity === 'CANDIDATE' && job.totalRows > 0) {
+      await this.entitlements?.assertWithinLimit(tenantId, 'candidates', job.totalRows);
     }
 
     if (input.saveAsTemplate) {

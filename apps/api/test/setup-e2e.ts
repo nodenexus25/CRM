@@ -46,5 +46,17 @@ process.env.THROTTLE_AUTH_TTL = '60';
 // The bounce webhook refuses every call until a shared secret is configured.
 process.env.EMAIL_WEBHOOK_SECRET = 'e2e-webhook-secret-value';
 
+// Billing (Phase 5): the fake provider, and a GST-registered seller in
+// Karnataka so CGST/SGST, IGST and export invoices are all exercised.
+process.env.BILLING_FAKE_ENABLED = 'true';
+process.env.BILLING_FAKE_WEBHOOK_SECRET = 'e2e-fake-billing-secret';
+process.env.STRIPE_ENABLED = 'false';
+process.env.RAZORPAY_ENABLED = 'false';
+process.env.BILLING_SELLER_LEGAL_NAME = 'TalentFlow Technologies Pvt Ltd';
+process.env.BILLING_SELLER_ADDRESS = 'Bengaluru, Karnataka 560001';
+process.env.BILLING_SELLER_GSTIN = '29ABCDE1234F1Z5';
+process.env.BILLING_SELLER_STATE_CODE = '29';
+process.env.BILLING_LUT_REFERENCE = 'AD290326000123A';
+
 process.env.LOG_LEVEL = 'silent';
 process.env.PRISMA_LOG = 'false';

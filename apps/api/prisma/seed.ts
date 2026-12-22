@@ -37,6 +37,7 @@ import {
 } from '@talentflow/types';
 
 import { seedPhase4 } from './seed-phase4';
+import { syncPlanCatalog } from '../src/modules/entitlements/plan-catalog-sync';
 
 // Root `.env` first so it wins over any package-local override.
 loadEnv({ path: resolve(process.cwd(), '../../.env'), quiet: true });
@@ -634,7 +635,10 @@ async function seedPermissions(): Promise<number> {
 }
 
 async function seedPlans(): Promise<void> {
+  // Stable ids for the rows the seed references, then the versioned catalogue
+  // (prices, limits, features) exactly as the API syncs it at boot.
   await prisma.plan.createMany({ data: [...PLANS] });
+  await syncPlanCatalog(prisma);
 }
 
 async function seedPlatformTenant(passwordHash: string): Promise<string> {
@@ -790,10 +794,17 @@ async function seedDemoTenant(
   });
 
   const periodStart = daysAgo(12);
+  // Pro: the demo shows commissions, the report builder and scheduled reports.
+  const proVersion = await prisma.planVersion.findFirstOrThrow({
+    where: { planId: ids.plan('PRO'), status: 'active' },
+    select: { id: true },
+  });
   await prisma.subscription.create({
     data: {
       tenantId,
-      planId: ids.plan('GROWTH'),
+      planId: ids.plan('PRO'),
+      planVersionId: proVersion.id,
+      currency: 'USD',
       status: 'ACTIVE',
       provider: 'MANUAL',
       interval: 'MONTHLY',

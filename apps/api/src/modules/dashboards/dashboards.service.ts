@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   SYSTEM_DASHBOARDS,
@@ -24,6 +24,7 @@ import type { AuthenticatedUser } from '@/common/auth/principal';
 import { callerHas, composeName, requireTenantId } from '@/common/auth/context-helpers';
 import { ForbiddenError, NotFoundError, ValidationError } from '@/common/errors/domain-errors';
 import { PrismaService } from '@/infra/prisma/prisma.service';
+import { EntitlementService } from '@/modules/entitlements/entitlement.service';
 
 type DashboardRow = Prisma.DashboardGetPayload<{ include: { owner: { select: { id: true; firstName: true; lastName: true } } } }>;
 
@@ -52,7 +53,10 @@ interface Viewer {
  */
 @Injectable()
 export class DashboardsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly entitlements?: EntitlementService,
+  ) {}
 
   async list(user: AuthenticatedUser): Promise<DashboardSummary[]> {
     const viewer = await this.viewer(user);
@@ -106,6 +110,7 @@ export class DashboardsService {
   async create(user: AuthenticatedUser, input: CreateDashboardInput): Promise<DashboardDetail> {
     const tenantId = requireTenantId();
     assertWidgetsAllowed(input.widgets);
+    await this.entitlements?.assertWithinLimit(tenantId, 'customDashboards', 1);
     const row = await this.prisma.client.dashboard.create({
       data: {
         tenantId,

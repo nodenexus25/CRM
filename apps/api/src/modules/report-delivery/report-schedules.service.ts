@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   describeScheduleTiming,
@@ -22,6 +22,7 @@ import { PrismaService } from '@/infra/prisma/prisma.service';
 import { ReportDeliveryService } from './report-delivery.service';
 import { ReportTableService, type ReportSource } from './report-table.service';
 import { storedParams, timingOf } from './schedule-utils';
+import { EntitlementService } from '@/modules/entitlements/entitlement.service';
 
 const INCLUDE = {
   owner: { select: { id: true, firstName: true, lastName: true } },
@@ -41,6 +42,7 @@ export class ReportSchedulesService {
     private readonly tables: ReportTableService,
     private readonly deliveries: ReportDeliveryService,
     private readonly audit: AuditService,
+    @Optional() private readonly entitlements?: EntitlementService,
   ) {}
 
   async list(): Promise<ReportScheduleItem[]> {
@@ -61,6 +63,7 @@ export class ReportSchedulesService {
   async create(input: CreateReportScheduleRequest): Promise<ReportScheduleItem> {
     const tenantId = requireTenantId();
     const userId = requireUserId();
+    await this.entitlements?.assertWithinLimit(tenantId, 'scheduledReports', 1);
     const source: ReportSource =
       input.source === 'standard'
         ? { source: 'standard', reportKey: input.reportKey, params: input.params }
@@ -152,6 +155,9 @@ export class ReportSchedulesService {
     const row = await this.visible(id);
     if (status === 'active' && row.ownerId !== requireUserId()) {
       throw new ForbiddenError('Only the owner can resume a schedule: it runs with their access.');
+    }
+    if (status === 'active' && row.status !== 'active') {
+      await this.entitlements?.assertWithinLimit(requireTenantId(), 'scheduledReports', 1);
     }
     await this.prisma.client.reportSchedule.update({
       where: { id: row.id },

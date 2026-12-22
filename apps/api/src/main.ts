@@ -19,7 +19,8 @@ const SERVICE_VERSION = process.env.APP_VERSION ?? '0.1.0';
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // `rawBody`: payment webhooks verify their HMAC over the exact bytes received.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
   const config = app.get(ConfigService<AppConfig, true>);
   const appName = config.get('appName', { infer: true });

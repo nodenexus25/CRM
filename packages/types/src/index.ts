@@ -41,3 +41,5 @@ export * from './goal';
 export * from './report-builder';
 export * from './report-delivery';
 export * from './admin';
+export * from './entitlements';
+export * from './billing';

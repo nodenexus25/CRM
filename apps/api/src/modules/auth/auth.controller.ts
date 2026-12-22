@@ -43,6 +43,7 @@ import type { AppConfig } from '@/config/configuration';
 
 import { AuthCookieService } from './auth.cookies';
 import { AuthService } from './auth.service';
+import { AllowWhenReadOnly, AllowWhenSuspended } from '@/common/decorators/entitlements.decorator';
 
 /**
  * Credential and session endpoints.
@@ -52,6 +53,9 @@ import { AuthService } from './auth.service';
  * them automatically on same-origin requests.
  */
 @ApiTags('auth')
+// Signing in and out, switching workspace and changing a password work in a read-only workspace.
+@AllowWhenReadOnly()
+@AllowWhenSuspended()
 @Controller('auth')
 export class AuthController {
   constructor(

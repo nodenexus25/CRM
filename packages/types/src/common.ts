@@ -176,6 +176,12 @@ export const ERROR_CODES = {
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
   UNSUPPORTED_MEDIA_TYPE: 'UNSUPPORTED_MEDIA_TYPE',
+  /** 402: the write would take the workspace over a plan limit. */
+  PLAN_LIMIT_REACHED: 'PLAN_LIMIT_REACHED',
+  /** 402: the route needs a feature the plan does not include. */
+  FEATURE_NOT_IN_PLAN: 'FEATURE_NOT_IN_PLAN',
+  /** 402: trial expired / unpaid: reads and exports only until billing is fixed. */
+  WORKSPACE_READ_ONLY: 'WORKSPACE_READ_ONLY',
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 
