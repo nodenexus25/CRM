@@ -113,7 +113,7 @@ describe('Submissions (e2e)', () => {
    * A user holding **only** `application:read_own`, which is what proves the
    * list really narrows to the caller's own applications.
    */
-  async function createOwnScopeUser() {
+  async function createOwnScopeUser(keys: string[] = ['application:read_own']) {
     const prisma = getSystemPrisma();
     const tenantId = scenario.tenant.id;
 
@@ -125,7 +125,7 @@ describe('Submissions (e2e)', () => {
     });
 
     const permissions = await prisma.permission.findMany({
-      where: { key: { in: ['application:read_own'] } },
+      where: { key: { in: keys } },
       select: { id: true },
     });
 
@@ -602,6 +602,98 @@ describe('Submissions (e2e)', () => {
 
       expect((await listSubmissions()).items).toHaveLength(0);
       expect((await http.get(`/applications/${foreign.id}/submission`)).status).toBe(404);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Record-level scope: `application:read_own` without `_all`
+  // ---------------------------------------------------------------------------
+
+  describe('own scope on single submissions', () => {
+    /** Own-scope user who may also write, so a 404 proves scope, not a missing permission. */
+    const OWN_WRITER = ['application:read_own', 'application:update', 'submission:send'];
+
+    /** Mine (owned by the own-scope user) and theirs (owned by the recruiter), both sent. */
+    async function seedMineAndTheirs() {
+      const ownScope = await createOwnScopeUser(OWN_WRITER);
+      const mine = await seedSubmittable({ ownerId: ownScope.id });
+      const theirs = await seedSubmittable({ ownerId: scenario.recruiter.id });
+
+      await http.login(scenario.admin.email, TEST_PASSWORD);
+      expect((await http.post(`/applications/${mine.application.id}/submit`, { body: {} })).status).toBe(201);
+      expect((await http.post(`/applications/${theirs.application.id}/submit`, { body: {} })).status).toBe(201);
+      http.clearCookies();
+
+      return { ownScope, mine, theirs };
+    }
+
+    it("404s every read and write on another recruiter's submission", async () => {
+      const { ownScope, mine, theirs } = await seedMineAndTheirs();
+      await http.login(ownScope.email, TEST_PASSWORD);
+      const id = theirs.application.id;
+
+      expect((await http.get(`/applications/${id}/submission`)).status).toBe(404);
+      expect((await http.get(`/applications/${id}/submission/document`)).status).toBe(404);
+      expect(
+        (await http.patch(`/applications/${id}/submission`, { body: { status: 'SHORTLISTED' } })).status,
+      ).toBe(404);
+      expect(
+        (await http.post(`/applications/${id}/submission/feedback`, { body: { feedback: 'Strong' } })).status,
+      ).toBe(404);
+
+      // Nothing was written to the other recruiter's row.
+      const row = await getSystemPrisma().application.findUniqueOrThrow({ where: { id } });
+      expect(row.submissionStatus).toBe('SUBMITTED');
+      expect(row.clientFeedback).toBeNull();
+
+      // Their own submission still works end to end.
+      expect((await http.get(`/applications/${mine.application.id}/submission`)).status).toBe(200);
+      expect(
+        (await http.patch(`/applications/${mine.application.id}/submission`, { body: { status: 'SHORTLISTED' } }))
+          .status,
+      ).toBe(200);
+    });
+
+    it("404s sending another recruiter's draft application", async () => {
+      const ownScope = await createOwnScopeUser(OWN_WRITER);
+      const theirs = await seedSubmittable({ ownerId: scenario.recruiter.id });
+
+      await http.login(ownScope.email, TEST_PASSWORD);
+      expect((await http.post(`/applications/${theirs.application.id}/submit`, { body: {} })).status).toBe(404);
+      const row = await getSystemPrisma().application.findUniqueOrThrow({ where: { id: theirs.application.id } });
+      expect(row.submissionStatus).toBe('DRAFT');
+    });
+
+    it('excludes the other submission from the list; an _all reader sees both', async () => {
+      const { ownScope, mine, theirs } = await seedMineAndTheirs();
+
+      await http.login(ownScope.email, TEST_PASSWORD);
+      expect((await listSubmissions()).items.map((item) => item.id)).toEqual([mine.application.id]);
+
+      http.clearCookies();
+      await http.login(scenario.recruiter.email, TEST_PASSWORD); // holds application:read_all
+      const ids = (await listSubmissions()).items.map((item) => item.id);
+      expect(ids).toEqual(expect.arrayContaining([mine.application.id, theirs.application.id]));
+      expect((await http.get(`/applications/${mine.application.id}/submission`)).status).toBe(200);
+    });
+
+    it('opens a submission on a job the caller is assigned to, or one they sent', async () => {
+      const { ownScope, theirs } = await seedMineAndTheirs();
+      const other = await seedSubmittable({ ownerId: scenario.recruiter.id });
+      const prisma = getSystemPrisma();
+
+      await prisma.jobAssignment.create({
+        data: { tenantId: scenario.tenant.id, jobId: theirs.job.id, userId: ownScope.id },
+      });
+      await prisma.application.update({
+        where: { id: other.application.id },
+        data: { submissionStatus: 'SUBMITTED', submittedAt: new Date(), submittedById: ownScope.id },
+      });
+
+      await http.login(ownScope.email, TEST_PASSWORD);
+      expect((await http.get(`/applications/${theirs.application.id}/submission`)).status).toBe(200);
+      expect((await http.get(`/applications/${other.application.id}/submission`)).status).toBe(200);
+      expect((await listSubmissions()).items).toHaveLength(3);
     });
   });
 });

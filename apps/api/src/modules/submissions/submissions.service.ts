@@ -120,7 +120,7 @@ export class SubmissionsService {
 
   async detail(applicationId: string): Promise<SubmissionDetail> {
     const application = await this.prisma.client.application.findFirst({
-      where: { id: applicationId, deletedAt: null },
+      where: { id: applicationId, deletedAt: null, ...this.ownScope() },
       include: SUBMISSION_DETAIL_INCLUDE,
     });
     if (!application) throw new NotFoundError('Submission', applicationId);
@@ -443,19 +443,13 @@ export class SubmissionsService {
   // ---------------------------------------------------------------------------
 
   private buildWhere(query: SubmissionQuery): Prisma.ApplicationWhereInput {
-    const userId = requireUser();
-    const context = requestContext.getOrThrow();
     const and: Prisma.ApplicationWhereInput[] = [];
 
     // Only rows that have actually gone out; drafts belong to the pipeline view.
     and.push({ submissionStatus: { not: 'DRAFT' } });
 
-    const canReadAll =
-      context.isSuperAdmin || hasPermission(context.permissions, 'application:read_all');
-    if (!canReadAll) {
-      // Applications the caller owns, or on a job they are assigned to.
-      and.push({ OR: [{ ownerId: userId }, { job: { assignments: { some: { userId } } } }] });
-    }
+    const scope = this.ownScope();
+    if (scope.OR) and.push(scope);
 
     const statuses = toArray(query.status);
     if (statuses.length > 0) and.push({ submissionStatus: { in: statuses } });
@@ -473,6 +467,29 @@ export class SubmissionsService {
     if (submittedAt.gte || submittedAt.lte) and.push({ submittedAt });
 
     return { deletedAt: null, AND: and };
+  }
+
+  /**
+   * Record-level scope for callers without `application:read_all`: the
+   * applications they own, created or submitted, or that sit on a job they are
+   * assigned to. Every read and write path goes through this, so an `_own` user
+   * gets a 404 (never a 403, which would confirm the row exists) for anyone
+   * else's submission. Returns `{}` for workspace-wide readers.
+   */
+  private ownScope(): Prisma.ApplicationWhereInput {
+    const context = requestContext.getOrThrow();
+    if (context.isSuperAdmin || hasPermission(context.permissions, 'application:read_all')) {
+      return {};
+    }
+    const userId = requireUser();
+    return {
+      OR: [
+        { ownerId: userId },
+        { createdById: userId },
+        { submittedById: userId },
+        { job: { assignments: { some: { userId } } } },
+      ],
+    };
   }
 
   /** Appends to the destination column, mirroring the Kanban board's ordering. */
@@ -504,7 +521,7 @@ export class SubmissionsService {
 
   private async findApplicationOrFail(applicationId: string): Promise<SubmissionApplicationRow> {
     const application = await this.prisma.client.application.findFirst({
-      where: { id: applicationId, deletedAt: null },
+      where: { id: applicationId, deletedAt: null, ...this.ownScope() },
       select: {
         id: true,
         jobId: true,
