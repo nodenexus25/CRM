@@ -3,6 +3,7 @@ import type { MailerService } from '@/infra/mail/mailer.service';
 import type { PrismaService } from '@/infra/prisma/prisma.service';
 import type { EmailQueueService } from '@/infra/queue/email-queue.service';
 
+import type { EmailTrackingService } from './email-tracking.service';
 import { EmailService } from './email.service';
 
 /**
@@ -24,6 +25,7 @@ function queuedMessage(overrides: Record<string, unknown> = {}) {
     bodyText: 'Body',
     bodyHtml: null,
     replyTo: null,
+    trackingToken: null,
     ...overrides,
   };
 }
@@ -41,6 +43,9 @@ function build(record: unknown) {
     {} as AuditService,
     mailer as unknown as MailerService,
     {} as EmailQueueService,
+    {
+      links: (token: string) => ({ baseUrl: 'https://api.test/api/v1', token, secret: 'x'.repeat(32) }),
+    } as unknown as EmailTrackingService,
   );
   return { service, emailMessage, mailer };
 }
@@ -103,5 +108,26 @@ describe('EmailService.runOutboundJob', () => {
     await service.runOutboundJob(JOB);
 
     expect(mailer.sendRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('EmailService.runOutboundJob with tracking', () => {
+  it('adds the pixel, click redirect and unsubscribe headers without changing the stored body', async () => {
+    const { service, mailer, emailMessage } = build(
+      queuedMessage({ trackingToken: 'tok_abcdefghijklmnop', bodyText: 'See https://example.com/job' }),
+    );
+
+    await service.runOutboundJob(JOB);
+
+    const sent = mailer.sendRaw.mock.calls[0][0];
+    expect(sent.html).toContain('/t/o/tok_abcdefghijklmnop.gif');
+    expect(sent.html).toContain('/t/c/tok_abcdefghijklmnop?u=https%3A%2F%2Fexample.com%2Fjob');
+    expect(sent.text).toContain('Unsubscribe: https://api.test/api/v1/t/u/tok_abcdefghijklmnop');
+    expect(sent.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+    // Only the delivery status is written back — never the tracked body.
+    expect(emailMessage.updateMany).toHaveBeenCalledWith({
+      where: { id: JOB.messageId },
+      data: expect.not.objectContaining({ bodyHtml: expect.anything() }),
+    });
   });
 });

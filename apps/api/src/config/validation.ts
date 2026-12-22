@@ -51,6 +51,15 @@ export const envSchema = z
     SMTP_PASSWORD: z.string().trim().optional(),
     MAIL_FROM: z.string().trim().default('TalentFlow <no-reply@talentflow.local>'),
     MAILPIT_UI_URL: z.string().trim().default('http://localhost:8035'),
+    /** HMAC key for open/click/unsubscribe links; derived from JWT_ACCESS_SECRET when unset. */
+    EMAIL_TRACKING_SECRET: z.string().trim().min(32).optional(),
+    /** Shared secret a mail provider sends in `x-webhook-secret`; the bounce webhook is off when unset. */
+    EMAIL_WEBHOOK_SECRET: z.string().trim().min(16).optional(),
+
+    /** Tenants with fewer applications than this read every metric live, skipping rollups. */
+    METRICS_LIVE_ROW_THRESHOLD: z.coerce.number().int().min(0).default(20_000),
+    /** Seconds a metrics response stays in the Redis cache. */
+    METRICS_CACHE_TTL: z.coerce.number().int().min(0).max(3600).default(300),
 
     THROTTLE_TTL: z.coerce.number().int().min(1).default(60),
     THROTTLE_LIMIT: z.coerce.number().int().min(1).default(120),

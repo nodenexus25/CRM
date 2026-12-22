@@ -22,6 +22,7 @@ import {
 } from '@/common/errors/domain-errors';
 import { requestContext } from '@/common/request-context';
 import { PrismaService } from '@/infra/prisma/prisma.service';
+import { MetricsInvalidationService } from '@/modules/metrics/metrics-invalidation.service';
 import type { TenantScopedClient } from '@/infra/prisma/tenancy.extension';
 import { PipelineService } from '@/modules/pipeline/pipeline.service';
 
@@ -103,6 +104,7 @@ export class OffersService {
     private readonly prisma: PrismaService,
     private readonly pipeline: PipelineService,
     private readonly audit: AuditService,
+    private readonly invalidation: MetricsInvalidationService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -414,6 +416,9 @@ export class OffersService {
         },
       });
     });
+
+    // Fees book on the start date, which may already be in the past.
+    await this.invalidation.touch(tenantId, [startDate ?? null, new Date()]);
 
     await this.audit.record({
       action: 'STATUS_CHANGE',

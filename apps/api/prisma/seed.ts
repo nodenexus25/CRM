@@ -36,6 +36,8 @@ import {
   TENANT_ROLE_KEYS,
 } from '@talentflow/types';
 
+import { seedPhase4 } from './seed-phase4';
+
 // Root `.env` first so it wins over any package-local override.
 loadEnv({ path: resolve(process.cwd(), '../../.env'), quiet: true });
 loadEnv({ path: resolve(process.cwd(), '.env.local'), quiet: true });
@@ -2436,7 +2438,7 @@ async function main(): Promise<void> {
   await seedPlans();
   await seedPlatformTenant(passwordHash);
   const { tenantId, userIds } = await seedDemoTenant(passwordHash, userSeeds);
-  await seedTeams(tenantId, userIds);
+  const teamIds = await seedTeams(tenantId, userIds);
   const skillIds = await seedSkills(tenantId);
   const { clientIds, contactIds } = await seedClients(tenantId, userIds);
   const { jobPlans } = await seedJobs(tenantId, userIds, clientIds, contactIds, skillIds);
@@ -2460,6 +2462,16 @@ async function main(): Promise<void> {
   const hotlists = await seedCandidateLists(tenantId, candidates, userIds);
   const duplicates = await seedDuplicateCandidates(tenantId, candidates);
   const importJobs = await seedImportJobs(tenantId, userIds[0]!, candidates);
+  const phase4 = await seedPhase4(prisma, {
+    tenantId,
+    tenantSlug: DEMO_TENANT_SLUG,
+    userIds,
+    teamIds,
+    candidateIds: candidates.map((candidate) => candidate.id),
+    jobs: jobPlans.map((job) => ({ id: job.id, clientId: job.clientId, title: job.title })),
+    stageIdFor,
+    roleId: (key) => ids.role(DEMO_TENANT_SLUG, key),
+  });
 
   const counts = await Promise.all([
     prisma.user.count({ where: { tenantId } }),
@@ -2491,6 +2503,16 @@ async function main(): Promise<void> {
   hotlists         ${hotlists}
   duplicates       ${duplicates}
   import jobs      ${importJobs}
+
+  phase 4 history  ${phase4.historicalApplications} closed applications, ${phase4.historicalPlacements} placements, ${phase4.activities} activities (12 months)
+  deals            ${phase4.deals}
+  exchange rates   ${phase4.exchangeRates}
+  commission splits ${phase4.commissionSplits}
+  goals            ${phase4.goals}
+  dashboards       ${phase4.dashboards} (published to recruiters)
+  saved reports    ${phase4.savedReports}
+  schedules        ${phase4.schedules}
+  rollup backfill  ${phase4.backfillQueued ? 'queued (the API worker runs it)' : 'not queued (Redis unreachable): run POST /metrics/backfill'}
 
   sign in with
     workspace admin  ${userSeeds[0]!.email}

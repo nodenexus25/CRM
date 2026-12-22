@@ -36,6 +36,14 @@ import {
   type MergeContext,
 } from './merge-renderer';
 import { interviewTimes, partyZone, recipientZone, type ZonedParty } from './email-timezones';
+import { EmailTrackingService } from './email-tracking.service';
+import {
+  appendTextUnsubscribe,
+  applyTracking,
+  generateTrackingToken,
+  textToHtml,
+  unsubscribeUrl,
+} from './tracking';
 
 const EMAIL_MESSAGE_INCLUDE = {
   template: { select: { id: true, name: true, key: true } },
@@ -92,6 +100,7 @@ export class EmailService {
     private readonly audit: AuditService,
     private readonly mailer: MailerService,
     private readonly emailQueue: EmailQueueService,
+    private readonly tracking: EmailTrackingService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -234,6 +243,15 @@ export class EmailService {
     const tenantId = requireTenant();
     const userId = requestContext.userId ?? null;
 
+    // Suppressed addresses (unsubscribed, hard-bounced, manually blocked) are
+    // refused outright rather than silently dropped, so the sender knows.
+    const suppressed = await this.tracking.suppressed([...input.to, ...input.cc, ...input.bcc]);
+    if (suppressed.length > 0) {
+      throw new ValidationError('Some recipients have opted out of email from this workspace.', {
+        fieldErrors: { to: [`Opted out: ${suppressed.join(', ')}`] },
+      });
+    }
+
     const content = await this.resolveContent(input);
     const context = await this.resolveMergeContext(input);
 
@@ -243,8 +261,9 @@ export class EmailService {
 
     const tenant = await this.prisma.client.tenant.findFirst({
       where: { id: tenantId },
-      select: { name: true },
+      select: { name: true, settings: true },
     });
+    const trackingEnabled = (tenant?.settings as { emailTracking?: unknown } | null)?.emailTracking === true;
 
     const message = await this.prisma.client.emailMessage.create({
       data: {
@@ -265,6 +284,7 @@ export class EmailService {
         entityId: input.entityId ?? null,
         candidateId: input.candidateId ?? null,
         jobId: input.jobId ?? null,
+        trackingToken: trackingEnabled ? generateTrackingToken() : null,
         createdById: userId,
       },
     });
@@ -358,15 +378,31 @@ export class EmailService {
         // Only the SMTP hand-off is allowed to fail the job: BullMQ retries a
         // thrown job, so an error raised *after* a successful send would
         // re-deliver the message to every recipient.
+        // Tracking is applied at delivery, never stored: the logged body stays
+        // exactly what the user wrote.
+        let text = record.bodyText ?? record.bodyHtml ?? '';
+        let html = record.bodyHtml ?? undefined;
+        let headers: Record<string, string> | undefined;
+        if (record.trackingToken) {
+          const links = this.tracking.links(record.trackingToken);
+          html = applyTracking(record.bodyHtml ?? textToHtml(text), links);
+          text = appendTextUnsubscribe(text, links);
+          headers = {
+            'List-Unsubscribe': `<${unsubscribeUrl(links)}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          };
+        }
+
         try {
           await this.mailer.sendRaw({
             to: record.toAddresses,
             cc: record.ccAddresses,
             bcc: record.bccAddresses,
             subject: record.subject,
-            text: record.bodyText ?? record.bodyHtml ?? '',
-            html: record.bodyHtml ?? undefined,
+            text,
+            html,
             replyTo: record.replyTo ?? undefined,
+            headers,
           });
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
@@ -737,6 +773,12 @@ function toEmailMessageItem(row: EmailMessageRow, users: Map<string, UserBrief>)
     jobId: row.jobId,
     sentAt: row.sentAt ? row.sentAt.toISOString() : null,
     deliveredAt: row.deliveredAt ? row.deliveredAt.toISOString() : null,
+    tracked: row.trackingToken !== null,
+    openedAt: row.openedAt ? row.openedAt.toISOString() : null,
+    clickedAt: row.clickedAt ? row.clickedAt.toISOString() : null,
+    bouncedAt: row.bouncedAt ? row.bouncedAt.toISOString() : null,
+    openCount: row.openCount,
+    clickCount: row.clickCount,
     createdBy: author ? { id: author.id, fullName: author.fullName, avatarUrl: author.avatarUrl } : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 import type { Env } from './validation';
 
 /**
@@ -60,7 +62,11 @@ export interface AppConfig {
     password?: string;
     from: string;
     mailpitUiUrl: string;
+    trackingSecret: string;
+    webhookSecret: string | null;
   };
+
+  metrics: { liveRowThreshold: number; cacheTtlSeconds: number };
 
   throttle: { ttl: number; limit: number; authTtl: number; authLimit: number };
 
@@ -157,6 +163,15 @@ export function configuration(): AppConfig {
       password: env.SMTP_PASSWORD || undefined,
       from: env.MAIL_FROM ?? 'TalentFlow <no-reply@talentflow.local>',
       mailpitUiUrl: env.MAILPIT_UI_URL ?? 'http://localhost:8035',
+      trackingSecret:
+        env.EMAIL_TRACKING_SECRET ||
+        createHmac('sha256', env.JWT_ACCESS_SECRET ?? '').update('talentflow:email-tracking').digest('base64url'),
+      webhookSecret: env.EMAIL_WEBHOOK_SECRET || null,
+    },
+
+    metrics: {
+      liveRowThreshold: Number(env.METRICS_LIVE_ROW_THRESHOLD ?? 20_000),
+      cacheTtlSeconds: Number(env.METRICS_CACHE_TTL ?? 300),
     },
 
     throttle: {

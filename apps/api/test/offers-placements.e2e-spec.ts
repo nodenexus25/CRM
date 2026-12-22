@@ -77,7 +77,7 @@ interface PlacementShape {
   guaranteeDays: number | null;
   notes: string | null;
   invoiceRef: string | null;
-  margin: { marginCents: number | null; marginPercentage: number | null } | null;
+  margin: { marginCents: number | null; marginPercentage: number | null; burdenPercent: number | null } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -597,7 +597,7 @@ describe('Offers & placements (e2e)', () => {
 
       const page = await listPlacements();
       const placement = page.items[0] as PlacementShape;
-      expect(placement.margin).toEqual({ marginCents: 1_000_000, marginPercentage: 25 });
+      expect(placement.margin).toEqual({ marginCents: 1_000_000, marginPercentage: 25, burdenPercent: null });
       // The rates themselves are part of the placement record.
       expect(placement.payRateCents).toBe(3_000_000);
       expect(placement.billRateCents).toBe(4_000_000);
@@ -751,7 +751,7 @@ describe('Offers & placements (e2e)', () => {
 
       const updated = response.body.data as PlacementShape;
       expect(updated.billRateCents).toBe(5_000_000);
-      expect(updated.margin).toEqual({ marginCents: 2_000_000, marginPercentage: 40 });
+      expect(updated.margin).toEqual({ marginCents: 2_000_000, marginPercentage: 40, burdenPercent: null });
       expect(updated.feeCents).toBe(500_000);
       expect(updated.guaranteeDays).toBe(90);
     });

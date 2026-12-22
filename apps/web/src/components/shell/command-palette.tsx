@@ -31,7 +31,7 @@ import {
   CommandShortcut,
 } from '@/components/ui/command';
 import { api } from '@/lib/api-client';
-import { NAV_ITEMS } from '@/lib/navigation';
+import { canSeeNavItem, NAV_ITEMS } from '@/lib/navigation';
 import { queryKeys } from '@/lib/query-keys';
 import { pushRecentRecord, pushRecentSearch, readRecentRecords, readRecentSearches } from '@/lib/recents';
 import { useSession } from '@/providers/session-provider';
@@ -64,7 +64,7 @@ const QUICK_ACTIONS: readonly { label: string; href: string; icon: LucideIcon; p
  */
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const router = useRouter();
-  const { has } = useSession();
+  const { has, user } = useSession();
   const [term, setTerm] = useState('');
   const [recents, setRecents] = useState<{ searches: string[]; records: GlobalSearchResultItem[] }>({
     searches: [],
@@ -91,9 +91,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     retry: false,
   });
 
-  const destinations = NAV_ITEMS.filter(
-    (item) => !item.permissions?.length || item.permissions.some((permission) => has(permission)),
-  );
+  const destinations = NAV_ITEMS.filter((item) => canSeeNavItem(item, has, Boolean(user?.isSuperAdmin)));
   const quickActions = QUICK_ACTIONS.filter((action) => has(action.permission));
 
   function go(href: string) {

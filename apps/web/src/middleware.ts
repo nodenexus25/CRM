@@ -16,6 +16,11 @@ const PROTECTED_PREFIXES = [
   '/roles',
   '/teams',
   '/settings',
+  '/deals',
+  '/reports',
+  '/goals',
+  '/tv',
+  '/admin',
 ] as const;
 
 /** Signed-in users are bounced away from these. */

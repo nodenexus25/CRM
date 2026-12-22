@@ -98,8 +98,15 @@ export async function flushTestRedis(): Promise<void> {
   await redisClient.flushdb();
 }
 
-/** Truncates every tenant table and clears the permission cache. */
+/**
+ * Truncates every tenant table and clears the permission cache.
+ *
+ * Redis is flushed first as well: a queued background job (a metrics backfill,
+ * an outbound email) picked up by a worker mid-truncate holds row locks that
+ * deadlock with TRUNCATE, and Postgres tends to pick the TRUNCATE as victim.
+ */
 export async function resetDatabase(): Promise<void> {
+  await flushTestRedis();
   await truncateAll();
   await flushTestRedis();
 }

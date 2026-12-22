@@ -251,6 +251,63 @@ export function defaultGranularity(range: DateRange): Granularity {
   return 'quarter';
 }
 
+/**
+ * Start of the bucket containing `instant`, in `timezone`. Weeks honour
+ * `weekStartsOn`; quarters honour the fiscal start month. Mirrors the SQL
+ * bucketing in the metrics engine exactly.
+ */
+export function bucketStart(instant: Date, granularity: Granularity, options: CalendarOptions): Date {
+  const z = new TZDate(instant.getTime(), options.timezone);
+  switch (granularity) {
+    case 'day':
+      return plain(startOfDay(z));
+    case 'week':
+      return plain(startOfWeek(z, { weekStartsOn: options.weekStartsOn ?? 1 }));
+    case 'month':
+      return plain(startOfMonth(z));
+    case 'quarter':
+      return plain(startOfFiscalQuarter(z, options.fiscalYearStartMonth ?? 1));
+  }
+}
+
+function nextBucket(start: Date, granularity: Granularity, timezone: string): Date {
+  const z = new TZDate(start.getTime(), timezone);
+  switch (granularity) {
+    case 'day':
+      return plain(addDays(z, 1));
+    case 'week':
+      return plain(addDays(z, 7));
+    case 'month':
+      return plain(addMonths(z, 1));
+    case 'quarter':
+      return plain(addMonths(z, 3));
+  }
+}
+
+export interface Bucket {
+  /** `YYYY-MM-DD` of the bucket start on the query clock. */
+  key: string;
+  start: Date;
+  end: Date;
+}
+
+/** Every bucket overlapping `[range.start, range.end)`, in order. Capped at `max`. */
+export function enumerateBuckets(
+  range: DateRange,
+  granularity: Granularity,
+  options: CalendarOptions,
+  max = 400,
+): Bucket[] {
+  const buckets: Bucket[] = [];
+  let cursor = bucketStart(range.start, granularity, options);
+  while (cursor.getTime() < range.end.getTime() && buckets.length < max) {
+    const end = nextBucket(cursor, granularity, options.timezone);
+    buckets.push({ key: zonedDayKey(cursor, options.timezone), start: cursor, end });
+    cursor = end;
+  }
+  return buckets;
+}
+
 // ---------------------------------------------------------------------------
 // Formatting
 // ---------------------------------------------------------------------------

@@ -125,6 +125,14 @@ export const PERMISSIONS = [
   { key: 'placement:update', group: 'Offers & placements', label: 'Update placements', description: 'Edit placements, rates and dates.' },
   { key: 'placement:delete', group: 'Offers & placements', label: 'Delete placements', description: 'Delete placement records.' },
   { key: 'placement:view_margin', group: 'Offers & placements', label: 'View margins', description: 'See pay rate, bill rate and margin calculations.' },
+  { key: 'commission:read', group: 'Offers & placements', label: 'View commission splits', description: 'See how placement credit is split between users.' },
+  { key: 'commission:manage', group: 'Offers & placements', label: 'Manage commission splits', description: 'Assign and change commission splits on placements.' },
+
+  // --- Business development --------------------------------------------
+  { key: 'deal:read', group: 'Business development', label: 'View deals', description: 'See the business-development pipeline.' },
+  { key: 'deal:create', group: 'Business development', label: 'Create deals', description: 'Add deals to the pipeline.' },
+  { key: 'deal:update', group: 'Business development', label: 'Update deals', description: 'Edit deals and move them between stages.' },
+  { key: 'deal:delete', group: 'Business development', label: 'Delete deals', description: 'Soft-delete deals.' },
 
   // --- Engagement ----------------------------------------------------------
   { key: 'activity:read', group: 'Engagement', label: 'View activities', description: 'Read calls, emails, meetings and notes.' },
@@ -155,8 +163,16 @@ export const PERMISSIONS = [
   { key: 'report:view_own', group: 'Data & reporting', label: 'View own reports', description: 'See personal performance metrics.' },
   { key: 'report:view_team', group: 'Data & reporting', label: 'View team reports', description: 'See performance metrics for teams.' },
   { key: 'report:view_all', group: 'Data & reporting', label: 'View company reports', description: 'See workspace-wide metrics and revenue.' },
-  { key: 'report:export', group: 'Data & reporting', label: 'Export reports', description: 'Download report data as CSV.' },
+  { key: 'report:export', group: 'Data & reporting', label: 'Export reports', description: 'Download reports as CSV, Excel or PDF.' },
   { key: 'saved_search:manage', group: 'Data & reporting', label: 'Manage saved views', description: 'Create and share saved table views.' },
+  { key: 'report:revenue', group: 'Data & reporting', label: 'View revenue metrics', description: 'See fees, revenue, gross margin, commissions and deal values in dashboards and reports.' },
+  { key: 'report:build', group: 'Data & reporting', label: 'Build custom reports', description: 'Create, save and share custom reports.' },
+  { key: 'report:schedule', group: 'Data & reporting', label: 'Schedule reports', description: 'Email reports on a recurring schedule to workspace users.' },
+  { key: 'report:schedule_external', group: 'Data & reporting', label: 'Schedule reports externally', description: 'Add recipients outside the workspace to scheduled reports (audited).' },
+  { key: 'dashboard:manage', group: 'Data & reporting', label: 'Manage dashboards', description: 'Create custom dashboards and publish them to roles and teams.' },
+  { key: 'goal:read', group: 'Data & reporting', label: 'View goals', description: 'See goals and progress for the users in their reporting scope.' },
+  { key: 'goal:manage', group: 'Data & reporting', label: 'Manage goals', description: 'Set, copy and remove goals for users and teams.' },
+  { key: 'exchange_rate:manage', group: 'Data & reporting', label: 'Manage exchange rates', description: 'Maintain the monthly exchange rates used for reporting currency.' },
 
   // --- Billing & governance ------------------------------------------------
   { key: 'billing:read', group: 'Billing & governance', label: 'View billing', description: 'See the current plan, usage and invoices.' },
@@ -202,6 +218,19 @@ export function permissionsByGroup(): { group: string; permissions: PermissionDe
 export function isPermissionKey(value: string): value is PermissionKey {
   return (ALL_PERMISSION_KEYS as readonly string[]).includes(value);
 }
+
+/**
+ * Money and external-sharing keys that only Tenant Admin and Recruiter Manager
+ * receive by default. Read-shaped keys in this list (`commission:read`) are
+ * deliberately withheld from the read-only Viewer template.
+ */
+export const RESTRICTED_PERMISSION_KEYS: readonly PermissionKey[] = [
+  'report:revenue',
+  'report:schedule_external',
+  'exchange_rate:manage',
+  'commission:read',
+  'commission:manage',
+];
 
 const READ_ONLY_SUFFIXES = ['read', 'view', 'read_all', 'read_own', 'view_own', 'view_team', 'view_all'];
 
@@ -278,6 +307,9 @@ export const ROLE_PERMISSION_TEMPLATES: Record<RoleKey, readonly PermissionKey[]
     'import:create',
     'export:create',
     'report:view_own',
+    'report:build',
+    'report:schedule',
+    'goal:read',
     'saved_search:manage',
     'ai:use',
   ],
@@ -332,11 +364,20 @@ export const ROLE_PERMISSION_TEMPLATES: Record<RoleKey, readonly PermissionKey[]
     'export:create',
     'report:view_own',
     'report:view_team',
+    'report:build',
+    'report:schedule',
+    'goal:read',
+    'deal:read',
+    'deal:create',
+    'deal:update',
     'saved_search:manage',
   ],
 
   VIEWER: ALL_PERMISSION_KEYS.filter(
-    (key) => !key.startsWith('platform:') && isReadPermission(key),
+    (key) =>
+      !key.startsWith('platform:') &&
+      isReadPermission(key) &&
+      !RESTRICTED_PERMISSION_KEYS.includes(key),
   ),
 };
 

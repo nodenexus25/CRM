@@ -4,6 +4,7 @@ import {
   BriefcaseBusiness,
   Building2,
   CalendarClock,
+  Coins,
   CircleCheckBig,
   ClipboardList,
   GitBranch,
@@ -11,9 +12,13 @@ import {
   LayoutDashboard,
   ListChecks,
   Mail,
+  MailX,
   type LucideIcon,
   Settings2,
+  ServerCrash,
   ShieldCheck,
+  Target,
+  Trophy,
   Upload,
   UserCog,
   UserRound,
@@ -28,6 +33,8 @@ export interface NavItem {
   permissions?: readonly string[];
   /** Phase this surface ships in — later phases render a "coming soon" screen. */
   phase?: number;
+  /** Platform super admins only; no workspace permission unlocks it. */
+  superAdminOnly?: boolean;
 }
 
 export interface NavSection {
@@ -45,6 +52,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     items: [
       { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
       { label: 'Tasks', href: '/tasks', icon: CircleCheckBig, permissions: ['task:read'] },
+      { label: 'Goals', href: '/goals', icon: Trophy, permissions: ['goal:read', 'goal:manage'], phase: 4 },
     ],
   },
   {
@@ -97,6 +105,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         permissions: ['client:read_all', 'client:read_own'],
         phase: 3,
       },
+      { label: 'Deals', href: '/deals', icon: Target, permissions: ['deal:read'], phase: 4 },
     ],
   },
   {
@@ -122,6 +131,27 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         href: '/settings/email-templates',
         icon: Mail,
         permissions: ['email:template_read'],
+      },
+      {
+        label: 'Email suppressions',
+        href: '/settings/email-opt-outs',
+        icon: MailX,
+        permissions: ['email:send'],
+        phase: 4,
+      },
+      {
+        label: 'Goals',
+        href: '/settings/goals',
+        icon: Trophy,
+        permissions: ['goal:manage'],
+        phase: 4,
+      },
+      {
+        label: 'Currency',
+        href: '/settings/currency',
+        icon: Coins,
+        permissions: ['exchange_rate:manage', 'report:revenue'],
+        phase: 4,
       },
       {
         label: 'Bulk operations',
@@ -166,7 +196,21 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       },
     ],
   },
+  {
+    label: 'Platform',
+    items: [{ label: 'Failed jobs', href: '/admin/failed-jobs', icon: ServerCrash, superAdminOnly: true }],
+  },
 ] as const;
+
+/** Whether the current user may see a nav item (sidebar and Cmd+K share this). */
+export function canSeeNavItem(
+  item: NavItem,
+  has: (permission: string) => boolean,
+  isSuperAdmin: boolean,
+): boolean {
+  if (item.superAdminOnly) return isSuperAdmin;
+  return !item.permissions?.length || item.permissions.some((permission) => has(permission));
+}
 
 export const NAV_ITEMS: readonly NavItem[] = NAV_SECTIONS.flatMap((section) => section.items);
 

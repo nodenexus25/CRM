@@ -35,10 +35,41 @@
   /* Native controls adopt the active theme in both colour schemes. */
   :root {
     color-scheme: light;
+    /* Chart series (validated categorical order, light surface). Assigned in
+       order, never cycled; a ninth series folds into "Other". */
+    --chart-1: #257de0;
+    --chart-2: #f47230;
+    --chart-3: #00b894;
+    --chart-4: #f2a600;
+    --chart-5: #ee7fac;
+    --chart-6: #008a17;
+    --chart-7: #6a4ce2;
+    --chart-8: #ec4647;
+    /* Ordinal ramp (funnels): one hue, darkest first, lightest ≥ 2:1 on surface. */
+    --chart-seq-1: #1757ac;
+    --chart-seq-2: #2370cd;
+    --chart-seq-3: #338ced;
+    --chart-seq-4: #6aabf1;
+    --chart-seq-5: #84b9f3;
+    --chart-seq-6: #9dc8f7;
   }
 
   .dark {
     color-scheme: dark;
+    --chart-1: #338ced;
+    --chart-2: #e76624;
+    --chart-3: #00a888;
+    --chart-4: #d28e05;
+    --chart-5: #e24d8b;
+    --chart-6: #0aac23;
+    --chart-7: #9887ef;
+    --chart-8: #eb6263;
+    --chart-seq-1: #84b9f3;
+    --chart-seq-2: #6aabf1;
+    --chart-seq-3: #519ced;
+    --chart-seq-4: #338ced;
+    --chart-seq-5: #2370cd;
+    --chart-seq-6: #1757ac;
   }
 
   @media (prefers-reduced-motion: reduce) {

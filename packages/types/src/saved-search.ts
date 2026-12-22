@@ -11,10 +11,20 @@ import { visibilitySchema } from './enums';
  * query shape, and a view saved before a filter was added must keep working.
  */
 
-export const savedViewEntitySchema = z.enum(['JOB', 'CANDIDATE', 'APPLICATION', 'CLIENT']);
+export const listViewEntitySchema = z.enum(['JOB', 'CANDIDATE', 'APPLICATION', 'CLIENT']);
+export type ListViewEntity = z.infer<typeof listViewEntitySchema>;
+
+/** List pages, plus `REPORT:<key>` for a standard report's saved filters (Phase 4). */
+export const savedViewEntitySchema = z.union([
+  listViewEntitySchema,
+  z
+    .string()
+    .regex(/^REPORT:[a-z_]{1,60}$/, 'Unknown saved view type')
+    .transform((value) => value as `REPORT:${string}`),
+]);
 export type SavedViewEntity = z.infer<typeof savedViewEntitySchema>;
 
-export const SAVED_VIEW_ENTITY_LABELS: Record<SavedViewEntity, string> = {
+export const SAVED_VIEW_ENTITY_LABELS: Record<ListViewEntity, string> = {
   JOB: 'Jobs',
   CANDIDATE: 'Candidates',
   APPLICATION: 'Applications',

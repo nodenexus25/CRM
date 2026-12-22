@@ -187,3 +187,49 @@ export const api = {
   delete: <T>(path: string, options?: ReadOptions) =>
     apiRequest<T>(path, { ...options, method: 'DELETE' }),
 };
+
+/** Pulls the filename out of `Content-Disposition` (RFC 6266, `filename*` first). */
+function attachmentName(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const extended = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (extended?.[1]) {
+    try {
+      return decodeURIComponent(extended[1]);
+    } catch {
+      // fall through to the plain form
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain?.[1] ?? fallback;
+}
+
+/**
+ * Downloads a file the API streams back (report exports). Errors arrive as the
+ * usual JSON body and are thrown as `ApiError`; one silent refresh is tried on
+ * an expired session, as for every other call.
+ */
+export async function apiDownload(
+  path: string,
+  options: { query?: Record<string, QueryValue>; fallbackName?: string; retried?: boolean } = {},
+): Promise<string> {
+  const response = await fetch(buildUrl(path, options.query), {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (response.status === 401 && !options.retried && (await refreshSession())) {
+    return apiDownload(path, { ...options, retried: true });
+  }
+  if (!response.ok) throw toApiError(await parseBody(response), response.status);
+
+  const name = attachmentName(response.headers.get('content-disposition'), options.fallbackName ?? 'download');
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  return name;
+}

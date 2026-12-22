@@ -33,6 +33,8 @@ export const updatePlacementSchema = z.object({
   recruiterId: idSchema.nullable().optional(),
   notes: z.string().trim().max(4000).nullable().optional(),
   invoiceRef: z.string().trim().max(120).nullable().optional(),
+  /** Employer burden on contractor pay; null falls back to the workspace default. */
+  burdenPercent: percentageSchema.nullable().optional(),
 });
 export type UpdatePlacementRequest = z.infer<typeof updatePlacementSchema>;
 
@@ -63,6 +65,8 @@ export type PlacementQuery = z.infer<typeof placementQuerySchema>;
 export interface PlacementMargin {
   marginCents: number | null;
   marginPercentage: number | null;
+  /** Explicit burden on this placement; null means the workspace default applies. */
+  burdenPercent: number | null;
 }
 
 export interface PlacementListItem {
