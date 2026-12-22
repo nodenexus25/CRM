@@ -1,4 +1,10 @@
-import { createExportSchema, createReportScheduleSchema, describeScheduleTiming, nextScheduleRun } from '@talentflow/types';
+import {
+  UNSAVED_REPORT_SCHEDULE_MESSAGE,
+  createExportSchema,
+  createReportScheduleSchema,
+  describeScheduleTiming,
+  nextScheduleRun,
+} from '@talentflow/types';
 
 describe('nextScheduleRun', () => {
   it('runs daily on the schedule’s own wall clock, strictly after the given instant', () => {
@@ -46,6 +52,13 @@ describe('schedule and export schemas', () => {
     expect(
       createReportScheduleSchema.safeParse({ ...base, frequency: 'monthly', dayOfMonth: 31, recipients: ['a@x.com'] }).success,
     ).toBe(false);
+  });
+
+  it('explains that a builder draft must be saved before it can be scheduled', () => {
+    const result = createReportScheduleSchema.safeParse({ ...base, source: 'builder', dayOfWeek: 1, recipients: ['a@x.com'] });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toHaveLength(1);
+    expect(result.error?.issues[0]).toMatchObject({ path: ['source'], message: UNSAVED_REPORT_SCHEDULE_MESSAGE });
   });
 
   it('normalises recipients and defaults to last week, compared with the week before', () => {

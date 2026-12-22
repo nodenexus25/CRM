@@ -1,3 +1,5 @@
+import { UNSAVED_REPORT_SCHEDULE_MESSAGE } from '@talentflow/types';
+
 import { MailerService, type SendMailInput } from '@/infra/mail/mailer.service';
 import { ExportsService } from '@/modules/report-delivery/exports.service';
 import { ReportDeliveryService } from '@/modules/report-delivery/report-delivery.service';
@@ -214,6 +216,16 @@ describe('Exports and scheduled reports (e2e)', () => {
       expect(history.body.data).toHaveLength(1);
       // A manual run does not move the schedule.
       expect((await http.get(`/report-schedules/${created.body.data.id}`)).body.data.nextRunAt).toBe(created.body.data.nextRunAt);
+    });
+
+    it('refuses to schedule an unsaved builder draft with a message that says to save it', async () => {
+      const refused = await http.post('/report-schedules', {
+        body: { ...weekly([scenario.recruiter.email]), source: 'builder', definition: feesByClient },
+      });
+      expect(refused.status).toBe(422);
+      expect(refused.body.code).toBe('VALIDATION_FAILED');
+      expect(refused.body.details).toEqual([{ path: 'source', code: 'custom', message: UNSAVED_REPORT_SCHEDULE_MESSAGE }]);
+      expect(await getSystemPrisma().reportSchedule.count({ where: { tenantId: scenario.tenant.id } })).toBe(0);
     });
 
     it('needs report:schedule_external for outside recipients, and audits them', async () => {

@@ -128,7 +128,14 @@ function timingProblems(value: { frequency?: ScheduleFrequency; dayOfWeek?: numb
   }
 }
 
-export const createReportScheduleSchema = z
+/**
+ * Shown when someone tries to schedule an unsaved custom report. A schedule
+ * re-runs a stored definition, and a builder draft has none until it is saved.
+ */
+export const UNSAVED_REPORT_SCHEDULE_MESSAGE =
+  'Save the report first. Schedules run a saved report, so an unsaved draft cannot be scheduled.';
+
+const reportScheduleSourceSchema = z
   .discriminatedUnion('source', [
     z.object({
       ...scheduleShape,
@@ -139,8 +146,27 @@ export const createReportScheduleSchema = z
     z.object({ ...scheduleShape, source: z.literal('saved'), savedReportId: z.string().trim().min(1).max(64) }),
   ])
   .superRefine(timingProblems);
-export type CreateReportScheduleRequest = z.infer<typeof createReportScheduleSchema>;
-export type CreateReportScheduleInput = z.input<typeof createReportScheduleSchema>;
+
+/**
+ * `source: 'builder'` is valid for exports but not for schedules. Without this
+ * guard it fails the discriminated union with a generic "Invalid discriminator
+ * value"; with it the caller gets {@link UNSAVED_REPORT_SCHEDULE_MESSAGE}.
+ */
+export const createReportScheduleSchema = z
+  .unknown()
+  .superRefine((value, context) => {
+    if ((value as { source?: unknown } | null)?.source === 'builder') {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['source'],
+        message: UNSAVED_REPORT_SCHEDULE_MESSAGE,
+        fatal: true,
+      });
+    }
+  })
+  .pipe(reportScheduleSourceSchema);
+export type CreateReportScheduleRequest = z.infer<typeof reportScheduleSourceSchema>;
+export type CreateReportScheduleInput = z.input<typeof reportScheduleSourceSchema>;
 
 export const updateReportScheduleSchema = z
   .object({

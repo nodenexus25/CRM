@@ -73,6 +73,11 @@ test('builds, runs, saves and deletes a custom report', async ({ page }) => {
   await expect(page.getByText(/^\d[\d,]* rows?$/)).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Count' })).toBeVisible();
 
+  // An unsaved draft cannot be scheduled: the button explains instead of opening.
+  await page.getByRole('button', { name: 'Schedule' }).click();
+  await expect(page.getByText(/^Save the report first\./)).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
   await page.getByLabel('Name').fill(name);
   await page.getByRole('button', { name: 'Save report' }).click();
   await expect(page.getByText('Report created')).toBeVisible();

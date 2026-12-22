@@ -14,6 +14,7 @@ import {
   GRANULARITIES,
   PERIOD_KEYS,
   PERIOD_LABELS,
+  UNSAVED_REPORT_SCHEDULE_MESSAGE,
   formatMetricValue,
   type BuilderAggregate,
   type BuilderCatalogueEntity,
@@ -49,6 +50,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api, apiDownload } from '@/lib/api-client';
 import { describeApiError } from '@/lib/api-error';
 import { queryKeys } from '@/lib/query-keys';
@@ -299,6 +301,24 @@ export function ReportBuilder() {
                 <CalendarClock className="size-4" aria-hidden="true" />
                 Schedule
               </Button>
+            ) : null}
+            {!savedId && canSchedule && canBuild ? (
+              // Not `disabled`: a disabled button swallows hover and focus, so the
+              // reason would never show. It stays focusable and explains itself.
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="outline"
+                    aria-disabled="true"
+                    className="cursor-not-allowed opacity-60"
+                    onClick={() => toast.info(UNSAVED_REPORT_SCHEDULE_MESSAGE)}
+                  >
+                    <CalendarClock className="size-4" aria-hidden="true" />
+                    Schedule
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Save the report first to schedule it.</TooltipContent>
+              </Tooltip>
             ) : null}
             {savedId && canBuild ? (
               <Button variant="outline" onClick={() => duplicate.mutate()} loading={duplicate.isPending}>
