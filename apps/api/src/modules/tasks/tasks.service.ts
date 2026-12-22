@@ -20,6 +20,7 @@ import { requestContext } from '@/common/request-context';
 import { resolveUserCalendar } from '@/common/utils/user-calendar';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 
+import { TaskNotificationsService } from './task-notifications.service';
 import { TaskRemindersService } from './task-reminders.service';
 
 /**
@@ -69,6 +70,7 @@ export class TasksService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly reminders: TaskRemindersService,
+    private readonly notifications: TaskNotificationsService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -260,6 +262,7 @@ export class TasksService {
     });
 
     await this.reminders.sync(tenantId, created);
+    await this.notifications.notifyAssigned(tenantId, created, userId);
 
     const users = await this.loadUsers([created.assigneeId, created.createdById]);
     return toTaskItem(created, users);
@@ -311,6 +314,9 @@ export class TasksService {
     });
 
     await this.reminders.sync(requireTenant(), updated, existing.reminderAt);
+    if (updated.assigneeId && updated.assigneeId !== existing.assigneeId) {
+      await this.notifications.notifyAssigned(requireTenant(), updated, requestContext.userId ?? null);
+    }
 
     const users = await this.loadUsers([updated.assigneeId, updated.createdById]);
     return toTaskItem(updated, users);

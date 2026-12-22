@@ -17,6 +17,7 @@ export type MailTemplate =
   | 'welcome'
   | 'password-changed'
   | 'task-reminder'
+  | 'task-assigned'
   | 'goal-update'
   | 'report-delivery'
   | 'export-ready';

@@ -264,4 +264,100 @@ describe('Task reminders (e2e)', () => {
     });
     expect(row.timezone).toBe('Asia/Kolkata');
   });
+
+  // ---------------------------------------------------------------------------
+  // "Task assigned" notifications
+  // ---------------------------------------------------------------------------
+
+  describe('task assigned', () => {
+    async function assignedNotifications(userId: string) {
+      return getSystemPrisma().notification.findMany({
+        where: { tenantId: scenario.tenant.id, userId, type: 'task.assigned' },
+        orderBy: { createdAt: 'asc' },
+      });
+    }
+
+    function assignedEmails() {
+      return enqueueEmail.mock.calls.filter(
+        ([job]) => (job as { template?: string }).template === 'task-assigned',
+      );
+    }
+
+    it('notifies the assignee in-app when a task is created for someone else (email off by default)', async () => {
+      const dueAt = new Date(Date.now() + 2 * 24 * 60 * MINUTE_MS);
+      const task = await createTask({
+        title: 'Call the hiring manager',
+        assigneeId: scenario.recruiter.id,
+        dueAt: dueAt.toISOString(),
+      });
+
+      const notes = await assignedNotifications(scenario.recruiter.id);
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toMatchObject({
+        channel: 'IN_APP',
+        title: `${scenario.admin.firstName} ${scenario.admin.lastName} assigned you: Call the hiring manager`.replace(
+          /\s+/g,
+          ' ',
+        ),
+        link: `/tasks?taskId=${task.id}`,
+      });
+      expect(notes[0]?.body).toMatch(/^Due /);
+      expect(assignedEmails()).toHaveLength(0);
+    });
+
+    it('emails as well when the assignee turned email on, and sends nothing when both channels are off', async () => {
+      const prisma = getSystemPrisma();
+      await prisma.user.update({
+        where: { id: scenario.recruiter.id },
+        data: { notificationPreferences: { task_assigned: { inApp: true, email: true } } },
+      });
+      await createTask({ title: 'Send the shortlist', assigneeId: scenario.recruiter.id });
+
+      const emails = assignedEmails();
+      expect(emails).toHaveLength(1);
+      expect(emails[0]?.[0]).toMatchObject({
+        to: scenario.recruiter.email,
+        subject: 'New task: Send the shortlist',
+        template: 'task-assigned',
+        tenantId: scenario.tenant.id,
+      });
+
+      await prisma.user.update({
+        where: { id: scenario.recruiter.id },
+        data: { notificationPreferences: { task_assigned: { inApp: false, email: false } } },
+      });
+      await createTask({ title: 'Muted', assigneeId: scenario.recruiter.id });
+      expect(await assignedNotifications(scenario.recruiter.id)).toHaveLength(1);
+      expect(assignedEmails()).toHaveLength(1);
+    });
+
+    it('does not notify when you assign a task to yourself', async () => {
+      await createTask({ title: 'Implicitly mine' });
+      await createTask({ title: 'Explicitly mine', assigneeId: scenario.admin.id });
+      await createTask({ title: 'Nobody', assigneeId: null });
+
+      expect(await assignedNotifications(scenario.admin.id)).toHaveLength(0);
+      expect(
+        await getSystemPrisma().notification.count({ where: { tenantId: scenario.tenant.id, type: 'task.assigned' } }),
+      ).toBe(0);
+    });
+
+    it('notifies on reassignment to someone else, not on other edits or on reassigning to yourself', async () => {
+      const task = await createTask({ title: 'Prep the interview pack' });
+      expect(await assignedNotifications(scenario.recruiter.id)).toHaveLength(0);
+
+      const moved = await http.patch(`/tasks/${task.id}`, { body: { assigneeId: scenario.recruiter.id } });
+      expect(moved.status).toBe(200);
+      expect(await assignedNotifications(scenario.recruiter.id)).toHaveLength(1);
+
+      // Same assignee again, or an unrelated edit: no repeat.
+      expect((await http.patch(`/tasks/${task.id}`, { body: { assigneeId: scenario.recruiter.id } })).status).toBe(200);
+      expect((await http.patch(`/tasks/${task.id}`, { body: { title: 'Prep the pack' } })).status).toBe(200);
+      expect(await assignedNotifications(scenario.recruiter.id)).toHaveLength(1);
+
+      // Taking it back yourself is not news to you.
+      expect((await http.patch(`/tasks/${task.id}`, { body: { assigneeId: scenario.admin.id } })).status).toBe(200);
+      expect(await assignedNotifications(scenario.admin.id)).toHaveLength(0);
+    });
+  });
 });
