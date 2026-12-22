@@ -1,6 +1,6 @@
 # TalentFlow — Phase 4 Plan (Dashboards, Reports & Goals)
 
-Status: **in progress** · owner: full-stack · depends on: Phase 3 (verified — see
+Status: **complete** (2026-12-19, verified — see [`PHASE-4-VERIFICATION.md`](./PHASE-4-VERIFICATION.md)) · owner: full-stack · depends on: Phase 3 (verified — see
 [`PHASE-3-VERIFICATION.md`](./PHASE-3-VERIFICATION.md))
 
 The analytics agency owners and managers buy the product for. Every number on every surface —

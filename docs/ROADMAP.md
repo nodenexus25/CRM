@@ -118,7 +118,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] `pnpm typecheck` / `pnpm lint` / `pnpm build` / `pnpm test` / `pnpm test:e2e` all green
 - [x] [`PHASE-3-VERIFICATION.md`](./PHASE-3-VERIFICATION.md) complete
 
-## Phase 4 — Dashboards & Reports
+## Phase 4 — Dashboards & Reports ✅
 - [x] Recruiter dashboard (my jobs, my submissions, tasks today)
 - [x] Manager dashboard (team performance)
 - [x] Admin dashboard (company KPIs)
