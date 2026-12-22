@@ -74,7 +74,11 @@ test('builds, runs, saves and deletes a custom report', async ({ page }) => {
   await expect(page.getByRole('columnheader', { name: 'Count' })).toBeVisible();
 
   // An unsaved draft cannot be scheduled: the button explains instead of opening.
-  await page.getByRole('button', { name: 'Schedule' }).click();
+  // `aria-disabled` (not `disabled`) so it stays focusable and can explain
+  // itself; Playwright treats it as disabled, hence `force`.
+  const scheduleDraft = page.getByRole('button', { name: 'Schedule' });
+  await expect(scheduleDraft).toHaveAttribute('aria-disabled', 'true');
+  await scheduleDraft.click({ force: true });
   await expect(page.getByText(/^Save the report first\./)).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 

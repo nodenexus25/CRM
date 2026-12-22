@@ -16,6 +16,15 @@ const ROUTES: { path: string; cookie?: string }[] = [
   { path: '/login' },
   { path: '/signup' },
   { path: '/dashboard', cookie: 'tf_rt=warmup' },
+  // The reporting pages are the heaviest compiles (charts, grid, builder) and
+  // were the next routes to time out on a cold server.
+  { path: '/reports', cookie: 'tf_rt=warmup' },
+  { path: '/reports/recruiter_scorecard', cookie: 'tf_rt=warmup' },
+  { path: '/reports/builder', cookie: 'tf_rt=warmup' },
+  { path: '/reports/exports', cookie: 'tf_rt=warmup' },
+  { path: '/reports/schedules', cookie: 'tf_rt=warmup' },
+  { path: '/goals', cookie: 'tf_rt=warmup' },
+  { path: '/deals', cookie: 'tf_rt=warmup' },
 ];
 
 export default async function globalSetup(config: FullConfig): Promise<void> {
