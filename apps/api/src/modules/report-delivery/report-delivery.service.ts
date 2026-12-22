@@ -161,6 +161,9 @@ export class ReportDeliveryService {
               rangeLabel: built.rangeLabel,
               summary: summaryLine(built.table),
               formatLabel: EXPORT_FORMAT_LABELS[format],
+              // External recipients have no account: no app link, and a footer
+              // naming the workspace the report was generated for.
+              external: !recipient.user,
               reportUrl: recipient.user ? `${this.appUrl}${built.path}` : null,
               downloadUrl,
               scheduledBy: ownerName,

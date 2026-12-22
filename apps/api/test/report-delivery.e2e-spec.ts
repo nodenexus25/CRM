@@ -244,7 +244,10 @@ describe('Exports and scheduled reports (e2e)', () => {
       await seed();
       await http.post(`/report-schedules/${created.body.data.id}/run`);
       const external = sent.find((mail) => mail.to === 'someone@client.example');
-      expect(external?.context).toMatchObject({ reportUrl: null });
+      expect(external?.context).toMatchObject({ reportUrl: null, external: true, workspace: scenario.tenant.name });
+      const internal = sent.find((mail) => mail.to === scenario.recruiter.email);
+      expect(internal?.context).toMatchObject({ external: false });
+      expect(internal?.context?.reportUrl).toEqual(expect.stringContaining('/reports/'));
     });
 
     it('runs as the owner, in the owner’s own scope', async () => {
