@@ -17,8 +17,10 @@ import {
   switchTenantSchema,
   verifyEmailSchema,
   workspaceSlugParamSchema,
+  adminLoginSchema,
   loginTwoFactorSchema,
   type AcceptInviteRequest,
+  type AdminLoginRequest,
   type LoginChallenge,
   type LoginTwoFactorRequest,
   type PublicWorkspace,
@@ -35,6 +37,7 @@ import {
   type VerifyEmailRequest,
 } from '@talentflow/types';
 
+import { AllowDuringMaintenance } from '@/common/decorators/maintenance.decorator';
 import { ActiveTenantId } from '@/common/decorators/active-tenant.decorator';
 import { AllowNoTenant } from '@/common/decorators/allow-no-tenant.decorator';
 import type { AuthenticatedUser } from '@/common/auth/principal';
@@ -95,6 +98,7 @@ export class AuthController {
   @AllowNoTenant()
   @AuthRateLimit()
   @Post('login')
+  @AllowDuringMaintenance()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Sign in with email and password' })
   async login(
@@ -117,7 +121,22 @@ export class AuthController {
   @Public()
   @AllowNoTenant()
   @AuthRateLimit()
+  @Post('admin/login')
+  @AllowDuringMaintenance()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Platform console sign-in (super admins): always answers with a 2FA challenge' })
+  async adminLogin(@ZodBody(adminLoginSchema) body: AdminLoginRequest): Promise<LoginChallenge> {
+    const context = requestContext.getOrThrow();
+    const result = await this.auth.login({ ...body, rememberMe: false }, { ip: context.ip, userAgent: context.userAgent }, { platform: true });
+    if (!('challenge' in result)) throw new UnauthorizedError();
+    return result.challenge;
+  }
+
+  @Public()
+  @AllowNoTenant()
+  @AuthRateLimit()
   @Post('login/2fa')
+  @AllowDuringMaintenance()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Second step of a sign-in: an authenticator or recovery code' })
   async loginTwoFactor(
@@ -137,6 +156,7 @@ export class AuthController {
   @AllowNoTenant()
   @AuthRateLimit()
   @Post('refresh')
+  @AllowDuringMaintenance()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate the session using the refresh cookie' })
   async refresh(
@@ -160,6 +180,7 @@ export class AuthController {
   @Public()
   @AllowNoTenant()
   @Post('logout')
+  @AllowDuringMaintenance()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Revoke the current session' })
   async logout(
@@ -175,6 +196,7 @@ export class AuthController {
   // ---------------------------------------------------------------------------
 
   @Get('session')
+  @AllowDuringMaintenance()
   @ApiOperation({ summary: 'Current user, workspace and effective permissions' })
   session(
     @CurrentUser('id') userId: string,
@@ -187,10 +209,10 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Switch a platform super admin into another workspace' })
   switchTenant(
-    @CurrentUser('id') userId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @ZodBody(switchTenantSchema) body: SwitchTenantRequest,
   ): Promise<AuthSessionResponse> {
-    return this.auth.switchTenant(userId, body.tenantId);
+    return this.auth.switchTenant(user.id, body.tenantId, user.authMethod);
   }
 
   @Post('change-password')

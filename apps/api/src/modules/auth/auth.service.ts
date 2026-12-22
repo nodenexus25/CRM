@@ -29,6 +29,7 @@ import {
   EmailNotVerifiedError,
   IpNotAllowedError,
   NotFoundError,
+  PlatformSessionRequiredError,
   TwoFactorInvalidError,
   ForbiddenError,
   InvalidCredentialsError,
@@ -38,7 +39,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from '@/common/errors/domain-errors';
-import type { AccessTokenPayload } from '@/common/auth/principal';
+import { isPlatformSession, type AccessTokenPayload } from '@/common/auth/principal';
 import { requestContext } from '@/common/request-context';
 import { AuditService } from '@/common/audit/audit.service';
 import { isDisposableEmail } from '@/common/utils/disposable-email';
@@ -97,6 +98,8 @@ interface StoredChallenge {
   userId: string;
   tenantId: string;
   attempts: number;
+  /** Started from the platform sign-in: the session it issues reaches the console. */
+  platform?: boolean;
   ip?: string;
   userAgent?: string;
 }
@@ -268,10 +271,21 @@ export class AuthService {
   // Login
   // ---------------------------------------------------------------------------
 
-  async login(input: LoginRequest, meta: LoginMeta): Promise<AuthResult | LoginChallengeResult> {
+  /**
+   * `platform: true` is the platform console's own sign-in: only super admins
+   * of the platform workspace, from the platform IP allowlist, always with
+   * 2FA (no remembered devices). Its session is marked `admin:` and is the
+   * only kind that reaches platform routes or can act inside a workspace.
+   */
+  async login(
+    input: LoginRequest,
+    meta: LoginMeta,
+    options: { platform?: boolean } = {},
+  ): Promise<AuthResult | LoginChallengeResult> {
+    if (options.platform) this.assertPlatformNetwork(meta.ip);
     const candidates = await this.prisma.asSystem(() =>
       this.prisma.client.user.findMany({
-        where: { email: input.email, deletedAt: null },
+        where: { email: input.email, deletedAt: null, ...(options.platform ? { isSuperAdmin: true } : {}) },
         include: { userRoles: { include: { role: true } }, tenant: true },
       }),
     );
@@ -281,6 +295,7 @@ export class AuthService {
     const usable = candidates.filter(
       (candidate) =>
         candidate.tenant.deletedAt === null &&
+        (!options.platform || candidate.tenant.isPlatform) &&
         (!input.workspaceSlug || candidate.tenant.slug === input.workspaceSlug),
     );
     if (usable.length === 0) {
@@ -320,6 +335,15 @@ export class AuthService {
 
       const tenant = await this.session.requireActiveTenant(user.tenantId);
       await this.assertNetworkAllowed(user, meta);
+
+      if (options.platform) {
+        if (!(await this.twoFactor.isEnabled(user.id))) {
+          throw new ForbiddenError(
+            'The platform console needs two-factor authentication. Sign in normally, turn it on under Sign-in & security, then come back.',
+          );
+        }
+        return { challenge: await this.createChallenge(user.id, user.tenantId, meta, true) };
+      }
 
       // Second factor, unless this browser was remembered after one.
       let authMethod = 'password';
@@ -382,11 +406,13 @@ export class AuthService {
       const tenant = await this.session.requireActiveTenant(user.tenantId);
       await this.assertNetworkAllowed(user, meta);
 
+      if (challenge.platform) this.assertPlatformNetwork(meta.ip);
+      const factor = method === 'totp' ? 'password+totp' : 'password+recovery';
       const result: TwoFactorLoginResult = await this.issueSession(user, tenant, {
         meta,
-        authMethod: method === 'totp' ? 'password+totp' : 'password+recovery',
+        authMethod: challenge.platform ? `admin:${factor}` : factor,
       });
-      if (input.rememberDevice) {
+      if (input.rememberDevice && !challenge.platform) {
         result.trustedDevice = await this.rememberDevice(user.id, user.tenantId, meta);
       }
 
@@ -394,7 +420,7 @@ export class AuthService {
         action: 'LOGIN',
         entity: 'User',
         entityId: user.id,
-        description: `${user.email} signed in with ${method === 'totp' ? 'an authenticator code' : 'a recovery code'}`,
+        description: `${user.email} signed in${challenge.platform ? ' to the platform console' : ''} with ${method === 'totp' ? 'an authenticator code' : 'a recovery code'}`,
         actorId: user.id,
         actorEmail: user.email,
         actorName: `${user.firstName} ${user.lastName}`.trim(),
@@ -403,9 +429,15 @@ export class AuthService {
     });
   }
 
-  private async createChallenge(userId: string, tenantId: string, meta: LoginMeta): Promise<LoginChallenge> {
+  /** The platform console only answers from `PLATFORM_ADMIN_IP_ALLOWLIST` (when set). */
+  private assertPlatformNetwork(ip: string | undefined): void {
+    const allowlist = this.config.get('platform', { infer: true }).adminIpAllowlist;
+    if (!ipAllowed(allowlist, ip)) throw new IpNotAllowedError();
+  }
+
+  private async createChallenge(userId: string, tenantId: string, meta: LoginMeta, platform = false): Promise<LoginChallenge> {
     const token = generateOpaqueToken();
-    const stored: StoredChallenge = { userId, tenantId, attempts: 0, ip: meta.ip, userAgent: meta.userAgent };
+    const stored: StoredChallenge = { userId, tenantId, attempts: 0, ip: meta.ip, userAgent: meta.userAgent, ...(platform ? { platform } : {}) };
     await this.redis.client.set(challengeKey(token), JSON.stringify(stored), 'EX', CHALLENGE_TTL_SECONDS);
     return { twoFactorRequired: true, challengeToken: token, expiresIn: CHALLENGE_TTL_SECONDS };
   }
@@ -489,17 +521,27 @@ export class AuthService {
       const tenant = await this.session.requireActiveTenant(user.tenantId);
       await this.assertNetworkAllowed(user, meta);
 
-      // Workspace session max age: counted from the sign-in, not the last refresh.
+      // Session max age, counted from the sign-in, not the last refresh: the
+      // workspace policy, and a fixed few hours for platform console sessions.
       const policy = await this.policies.get(user.tenantId);
-      if (policy.sessionMaxAgeDays) {
+      const platformSession = Boolean(stored.authMethod?.startsWith('admin:'));
+      if (platformSession) this.assertPlatformNetwork(meta.ip);
+      const maxAgeMs = platformSession
+        ? this.config.get('platform', { infer: true }).sessionHours * 3_600_000
+        : policy.sessionMaxAgeDays
+          ? policy.sessionMaxAgeDays * 86_400_000
+          : null;
+      if (maxAgeMs) {
         const first = await this.prisma.client.refreshToken.findFirst({
           where: { familyId: payload.fid },
           orderBy: { createdAt: 'asc' },
           select: { createdAt: true },
         });
-        if (first && first.createdAt.getTime() + policy.sessionMaxAgeDays * 86_400_000 <= Date.now()) {
+        if (first && first.createdAt.getTime() + maxAgeMs <= Date.now()) {
           await this.revokeFamily(payload.fid);
-          throw new UnauthorizedError('Your workspace signs sessions out after a while. Sign in again.');
+          throw new UnauthorizedError(
+            platformSession ? 'Platform sessions end after a few hours. Sign in again.' : 'Your workspace signs sessions out after a while. Sign in again.',
+          );
         }
       }
 
@@ -863,13 +905,16 @@ export class AuthService {
   }
 
   /** Switches a platform super admin into another workspace, audited. */
-  async switchTenant(userId: string, tenantId: string): Promise<AuthSessionResponse> {
+  async switchTenant(userId: string, tenantId: string, authMethod?: string): Promise<AuthSessionResponse> {
     const user = await this.session.loadUserWithRoles(userId);
     if (!user) {
       throw new UnauthorizedError();
     }
     if (!user.isSuperAdmin) {
       throw new ForbiddenError('Only platform administrators can switch workspaces.');
+    }
+    if (!isPlatformSession({ isSuperAdmin: user.isSuperAdmin, authMethod })) {
+      throw new PlatformSessionRequiredError();
     }
 
     const tenant = await this.session.requireActiveTenant(tenantId);
@@ -949,6 +994,7 @@ export class AuthService {
       tid: user.tenantId,
       sid: familyId,
       sad: user.isSuperAdmin,
+      ...(options.authMethod ? { amr: options.authMethod } : {}),
     });
 
     const refresh = await this.tokens.issueRefreshToken({

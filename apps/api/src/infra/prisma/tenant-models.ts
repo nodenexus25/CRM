@@ -137,6 +137,13 @@ export const PLATFORM_MODELS: ReadonlySet<string> = new Set([
   // Compliance (Phase 5 / Module 4): outlive the deleted workspace.
   'DeletionCertificate',
   'RetainedInvoice',
+  // Super admin console (Phase 5 / Module 5): platform operations data; the
+  // tenantId on snapshots and notes is a label, read only by platform staff.
+  'PlatformMetricSnapshot',
+  'FeatureFlag',
+  'PlatformSetting',
+  'Announcement',
+  'PlatformTenantNote',
 ]);
 
 /**

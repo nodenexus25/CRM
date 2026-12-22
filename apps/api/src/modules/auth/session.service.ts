@@ -70,6 +70,7 @@ export class SessionService {
       id: record.id,
       tenantId: record.tenantId,
       sessionId: payload.sid,
+      authMethod: payload.amr,
       email: record.email,
       firstName: record.firstName,
       lastName: record.lastName,

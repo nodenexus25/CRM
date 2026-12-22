@@ -7,6 +7,8 @@ import { cn } from '@talentflow/ui';
 
 import { AccessBanner } from '@/components/billing/access-banner';
 import { UpgradePrompt } from '@/components/billing/upgrade-prompt';
+import { AnnouncementBar } from '@/components/platform/announcement-bar';
+import { MaintenanceBanner } from '@/components/platform/maintenance-banner';
 import { SecurityGate } from '@/components/security/security-gate';
 import { ProductTour } from '@/components/onboarding/product-tour';
 import { CommandPalette } from '@/components/shell/command-palette';
@@ -119,7 +121,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className={cn('flex min-w-0 flex-1 flex-col')}>
         <Topbar onOpenSidebar={() => setDrawerOpen(true)} onOpenPalette={() => setPaletteOpen(true)} />
+        <MaintenanceBanner />
         <AccessBanner />
+        <AnnouncementBar />
         <main id="main" className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {children}
         </main>

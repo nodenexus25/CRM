@@ -22,6 +22,15 @@ export const UPGRADE_REQUIRED_EVENT = 'tf:upgrade-required';
 export const SECURITY_ACTION_EVENT = 'tf:security-action';
 const SECURITY_ACTION_CODES = new Set(['TWO_FACTOR_SETUP_REQUIRED', 'PASSWORD_EXPIRED']);
 
+/**
+ * Window event for a 403 `PLATFORM_SESSION_REQUIRED`: a console route was
+ * called without a platform session. The console sends staff to /admin/login.
+ */
+export const PLATFORM_SESSION_EVENT = 'tf:platform-session';
+
+/** Window event for a 503 `MAINTENANCE`; `<MaintenanceBanner>` shows it. */
+export const MAINTENANCE_EVENT = 'tf:maintenance';
+
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export type QueryValue =
@@ -188,6 +197,12 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     }
     if (response.status === 403 && SECURITY_ACTION_CODES.has(error.code) && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(SECURITY_ACTION_EVENT, { detail: error }));
+    }
+    if (response.status === 403 && error.code === 'PLATFORM_SESSION_REQUIRED' && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(PLATFORM_SESSION_EVENT, { detail: error }));
+    }
+    if (response.status === 503 && error.code === 'MAINTENANCE' && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(MAINTENANCE_EVENT, { detail: error }));
     }
     throw error;
   }

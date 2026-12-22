@@ -26,6 +26,12 @@ import {
   CreditCard,
   DatabaseBackup,
   LockKeyhole,
+  Building,
+  Flag,
+  Gauge,
+  Layers,
+  Megaphone,
+  Wrench,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -222,7 +228,15 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   },
   {
     label: 'Platform',
-    items: [{ label: 'Failed jobs', href: '/admin/failed-jobs', icon: ServerCrash, superAdminOnly: true }],
+    items: [
+      { label: 'Console', href: '/admin', icon: Gauge, superAdminOnly: true },
+      { label: 'Workspaces', href: '/admin/tenants', icon: Building, superAdminOnly: true },
+      { label: 'Feature flags', href: '/admin/flags', icon: Flag, superAdminOnly: true },
+      { label: 'Queues', href: '/admin/queues', icon: Layers, superAdminOnly: true },
+      { label: 'Failed jobs', href: '/admin/failed-jobs', icon: ServerCrash, superAdminOnly: true },
+      { label: 'Announcements', href: '/admin/announcements', icon: Megaphone, superAdminOnly: true },
+      { label: 'Maintenance', href: '/admin/maintenance', icon: Wrench, superAdminOnly: true },
+    ],
   },
 ] as const;
 

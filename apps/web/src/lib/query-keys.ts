@@ -196,6 +196,25 @@ export const queryKeys = {
   admin: {
     deadLetters: (status: string, page: number) => ['admin', 'dead-letters', status, page] as const,
     deadLettersAll: ['admin', 'dead-letters'] as const,
+    metrics: ['admin', 'metrics'] as const,
+    tenants: (params: Record<string, unknown>) => ['admin', 'tenants', params] as const,
+    tenantsAll: ['admin', 'tenants'] as const,
+    tenant: (id: string) => ['admin', 'tenant', id] as const,
+    flags: ['admin', 'flags'] as const,
+    queues: ['admin', 'queues'] as const,
+    queueJobs: (name: string, state: string) => ['admin', 'queues', name, state] as const,
+    webhooks: (params: Record<string, unknown>) => ['admin', 'webhooks', params] as const,
+    drift: (open: boolean) => ['admin', 'drift', open] as const,
+    deliverability: (days: number) => ['admin', 'deliverability', days] as const,
+    maintenance: ['admin', 'maintenance'] as const,
+    announcements: ['admin', 'announcements'] as const,
+    audit: (params: Record<string, unknown>) => ['admin', 'audit', params] as const,
+  },
+
+  platform: {
+    status: ['platform', 'status'] as const,
+    features: ['platform', 'features'] as const,
+    announcements: ['platform', 'announcements'] as const,
   },
 
   exports: {

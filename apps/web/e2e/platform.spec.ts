@@ -1,0 +1,114 @@
+import { createHmac } from 'node:crypto';
+
+import { expect, test, type Page } from '@playwright/test';
+
+const ADMIN_EMAIL = process.env.SEED_SUPER_ADMIN_EMAIL ?? 'superadmin@talentflow.test';
+const PASSWORD = process.env.SEED_WORKSPACE_PASSWORD ?? 'Passw0rd!23';
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function base32Decode(input: string): Buffer {
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (const char of input.replace(/\s+/g, '').toUpperCase()) {
+    value = (value << 5) | ALPHABET.indexOf(char);
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+function totp(secret: string, step: number): string {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(step));
+  const digest = createHmac('sha1', base32Decode(secret)).update(counter).digest();
+  const offset = digest[digest.length - 1]! & 0x0f;
+  const binary = ((digest[offset]! & 0x7f) << 24) | (digest[offset + 1]! << 16) | (digest[offset + 2]! << 8) | digest[offset + 3]!;
+  return String(binary % 1_000_000).padStart(6, '0');
+}
+
+const currentStep = () => Math.floor(Date.now() / 30_000);
+
+/** A fresh code for a step after `lastUsed` that the server's ±1 window accepts (waits up to 30 s). */
+async function nextCode(page: Page, secret: string, lastUsed: number): Promise<{ code: string; step: number }> {
+  while (currentStep() < lastUsed) await page.waitForTimeout(1_000);
+  const step = Math.max(lastUsed + 1, currentStep());
+  return { code: totp(secret, step), step };
+}
+
+/**
+ * Phase 5 / Module 5: the seeded platform super admin turns on 2FA, is sent
+ * from the console to the platform sign-in (a normal session does not reach
+ * it), signs in with a code, then uses the overview, the workspace directory
+ * and maintenance mode. Turns 2FA off again so the seed stays reusable.
+ */
+test('platform staff reach the console only through the platform sign-in', async ({ page }) => {
+  test.setTimeout(180_000);
+
+  // Normal sign-in of the seeded super admin.
+  await page.goto('/login');
+  await page.getByLabel('Work email').fill(ADMIN_EMAIL);
+  await page.locator('#password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByLabel('Authentication code'), 'Reseed the database: the seeded super admin already has 2FA on.').toHaveCount(0, { timeout: 5_000 });
+  await expect(page).toHaveURL(/\/dashboard/, { timeout: 45_000 });
+
+  // The console needs 2FA: enrol it.
+  await page.goto('/settings/security');
+  await page.getByRole('button', { name: 'Set up two-factor authentication' }).click({ timeout: 45_000 });
+  const secret = (await page.getByTestId('totp-secret').getAttribute('data-secret')) ?? '';
+  let lastStep = currentStep();
+  await page.getByLabel('Code from the app').fill(totp(secret, lastStep));
+  await page.getByRole('button', { name: 'Turn on' }).click();
+  await page.getByRole('button', { name: 'I have saved them' }).click();
+
+  try {
+    // A normal session is sent to the platform sign-in.
+    await page.goto('/admin');
+    await expect(page).toHaveURL(/\/admin\/login\?next=%2Fadmin/, { timeout: 45_000 });
+    await page.getByLabel('Staff email').fill(ADMIN_EMAIL);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByLabel('Authentication code')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Don’t ask again on this device')).toHaveCount(0);
+    const login = await nextCode(page, secret, lastStep);
+    lastStep = login.step;
+    await page.getByLabel('Authentication code').fill(login.code);
+    await page.getByRole('button', { name: 'Verify and sign in' }).click();
+
+    // Overview.
+    await expect(page).toHaveURL(/\/admin$/, { timeout: 45_000 });
+    await page.getByRole('button', { name: 'Recompute now' }).click();
+    await expect(page.getByText(/Recomputed \d+ workspace/)).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId('platform-kpis').getByText('MRR')).toBeVisible();
+
+    // Directory → detail.
+    await page.getByRole('navigation', { name: 'Platform console' }).getByRole('link', { name: 'Workspaces' }).click();
+    await expect(page.getByRole('heading', { name: 'Workspaces' })).toBeVisible();
+    await page.getByRole('link', { name: 'Acme Demo Staffing' }).click();
+    await expect(page.getByRole('heading', { name: 'Acme Demo Staffing' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Usage against the plan')).toBeVisible();
+
+    // Read-only maintenance shows the banner; staff are not blocked; switch it off again.
+    await page.goto('/admin/maintenance');
+    await page.getByLabel('Read-only').check();
+    await page.getByLabel('Message to members (optional)').fill('E2E maintenance check');
+    await page.getByRole('button', { name: 'Start read-only maintenance' }).click();
+    await expect(page.getByTestId('maintenance-banner')).toContainText('E2E maintenance check', { timeout: 30_000 });
+    await page.getByLabel('Off').check();
+    await page.getByRole('button', { name: 'Switch maintenance off' }).click();
+    await expect(page.getByTestId('maintenance-banner')).toHaveCount(0, { timeout: 30_000 });
+  } finally {
+    // Leave the seed as it was: 2FA off for the super admin.
+    await page.goto('/settings/security');
+    await page.getByRole('button', { name: 'Turn off' }).first().click({ timeout: 45_000 });
+    await page.getByLabel('Password').fill(PASSWORD);
+    const off = await nextCode(page, secret, lastStep);
+    await page.getByLabel('Current code').fill(off.code);
+    await page.getByRole('dialog').getByRole('button', { name: 'Turn off' }).click();
+    await expect(page.getByRole('button', { name: 'Set up two-factor authentication' })).toBeVisible({ timeout: 30_000 });
+  }
+});

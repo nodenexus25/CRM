@@ -3478,3 +3478,107 @@ model RetainedInvoice {
   @@map("retained_invoices")
 }
 
+
+// ---------------------------------------------------------------------------
+// Phase 5 / Module 5 — Super admin console (platform tables)
+// ---------------------------------------------------------------------------
+
+/// One row per workspace per month: what it paid and how it used the product.
+/// The current month is rewritten nightly; past months are frozen history,
+/// which is what MRR movements and NRR are computed from.
+model PlatformMetricSnapshot {
+  id             String   @id @default(cuid())
+  /// First day of the month, UTC.
+  month          DateTime @db.Date
+  tenantId       String
+  tenantName     String
+  planCode       String?
+  /// Subscription status at the snapshot (TRIALING, ACTIVE, PAST_DUE, CANCELED…).
+  status         String
+  currency       String   @default("USD")
+  /// Normalised monthly recurring revenue in the subscription currency, minor units.
+  mrrMinor       Int      @default(0)
+  /// The same, converted to USD cents with `PLATFORM_FX_RATES`.
+  mrrUsdCents    Int      @default(0)
+  seats          Int      @default(0)
+  activeUsers    Int      @default(0)
+  aiCredits      Int      @default(0)
+  aiParses       Int      @default(0)
+  /// What the AI usage cost us, USD cents (`AI_COST_*` settings).
+  aiCostUsdCents Int      @default(0)
+  healthScore    Int      @default(0)
+  trialStartedAt DateTime?
+  /// First time the workspace paid (subscription ACTIVE outside a trial).
+  convertedAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([month, tenantId])
+  @@index([tenantId])
+  @@map("platform_metric_snapshots")
+}
+
+/// Feature flags: on for everyone, for plans, for listed workspaces, or for a
+/// stable percentage of workspaces. A deny list always wins.
+model FeatureFlag {
+  key            String   @id
+  description    String   @default("")
+  enabled        Boolean  @default(false)
+  /// 0–100: workspaces whose hash bucket is below this get the flag.
+  rolloutPercent Int      @default(0)
+  plans          String[] @default([])
+  tenantAllow    String[] @default([])
+  tenantDeny     String[] @default([])
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("feature_flags")
+}
+
+/// Platform-wide settings (maintenance mode…), one JSON value per key.
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("platform_settings")
+}
+
+/// In-app announcements to all workspaces, some plans or named workspaces.
+model Announcement {
+  id          String    @id @default(cuid())
+  title       String
+  body        String
+  /// info | warning | critical
+  level       String    @default("info")
+  plans       String[]  @default([])
+  tenantIds   String[]  @default([])
+  /// Only members holding this permission see it (e.g. `billing:manage`); null = everyone.
+  permission  String?
+  linkUrl     String?
+  linkLabel   String?
+  startsAt    DateTime  @default(now())
+  endsAt      DateTime?
+  dismissible Boolean   @default(true)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([startsAt])
+  @@map("announcements")
+}
+
+/// Internal notes platform staff keep on a workspace (never shown to it).
+model PlatformTenantNote {
+  id          String   @id @default(cuid())
+  tenantId    String
+  body        String
+  authorId    String?
+  authorEmail String
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@map("platform_tenant_notes")
+}

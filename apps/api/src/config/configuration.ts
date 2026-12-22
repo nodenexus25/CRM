@@ -112,6 +112,18 @@ export interface AppConfig {
     invoiceRetentionYears: number;
   };
 
+  /** Phase 5 / Module 5: the super admin console. */
+  platform: {
+    /** CIDR blocks allowed to use the platform sign-in and console; empty = any. */
+    adminIpAllowlist: string[];
+    /** Platform sessions end this many hours after sign-in, however active. */
+    sessionHours: number;
+    /** USD per unit of a billing currency, for MRR in one currency. */
+    fxRates: Record<string, number>;
+    aiCreditCostUsd: number;
+    aiParseCostUsd: number;
+  };
+
   /** Phase 5 / Module 3: signup checks and the support inbox. */
   onboarding: {
     /** Extra domains refused at signup, on top of the built-in disposable list. */
@@ -272,8 +284,18 @@ export function configuration(): AppConfig {
       hibpEnabled: env.HIBP_ENABLED !== 'false',
       hibpTimeoutMs: Number(env.HIBP_TIMEOUT_MS ?? 2000),
       trustedDeviceDays: Number(env.TRUSTED_DEVICE_DAYS ?? 30),
-      deletionCoolingDays: Number(env.WORKSPACE_DELETION_COOLING_DAYS ?? 14),
+      deletionCoolingDays: Number(env.WORKSPACE_DELETION_COOLING_DAYS ?? 7),
       invoiceRetentionYears: Number(env.INVOICE_RETENTION_YEARS ?? 8),
+    },
+    platform: {
+      adminIpAllowlist: (env.PLATFORM_ADMIN_IP_ALLOWLIST ?? '')
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+      sessionHours: Number(env.PLATFORM_SESSION_HOURS ?? 8),
+      fxRates: parseFxRates(env.PLATFORM_FX_RATES ?? 'INR:0.012'),
+      aiCreditCostUsd: Number(env.AI_CREDIT_COST_USD ?? 0.002),
+      aiParseCostUsd: Number(env.AI_PARSE_COST_USD ?? 0.01),
     },
     onboarding: {
       blockedSignupDomains: (env.BLOCKED_SIGNUP_DOMAINS ?? '')
@@ -301,3 +323,15 @@ function resolveEncryptionKey(value: string | undefined, fallbackSecret: string)
   return createHash('sha256').update(`talentflow:security:${fallbackSecret}`).digest();
 }
 
+/** `INR:0.012,EUR:1.08` → `{ USD: 1, INR: 0.012, EUR: 1.08 }`; malformed entries are skipped. */
+export function parseFxRates(value: string): Record<string, number> {
+  const rates: Record<string, number> = { USD: 1 };
+  for (const entry of value.split(',')) {
+    const [currency, rate] = entry.split(':').map((part) => part.trim());
+    const parsed = Number(rate);
+    if (currency && /^[A-Z]{3}$/.test(currency.toUpperCase()) && Number.isFinite(parsed) && parsed > 0) {
+      rates[currency.toUpperCase()] = parsed;
+    }
+  }
+  return rates;
+}

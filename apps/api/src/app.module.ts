@@ -8,6 +8,7 @@ import { AllExceptionsFilter } from '@/common/filters/all-exceptions.filter';
 import { CsrfGuard } from '@/common/guards/csrf.guard';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { EntitlementsGuard } from '@/common/guards/entitlements.guard';
+import { MaintenanceGuard } from '@/common/guards/maintenance.guard';
 import { PermissionsGuard } from '@/common/guards/permissions.guard';
 import { TenantGuard } from '@/common/guards/tenant.guard';
 import { AuditInterceptor } from '@/common/interceptors/audit.interceptor';
@@ -40,6 +41,7 @@ import { EmailModule } from '@/modules/email/email.module';
 import { BillingModule } from '@/modules/billing/billing.module';
 import { OnboardingModule } from '@/modules/onboarding/onboarding.module';
 import { ComplianceModule } from '@/modules/compliance/compliance.module';
+import { PlatformModule } from '@/modules/platform/platform.module';
 import { SecurityModule } from '@/modules/security/security.module';
 import { EntitlementsModule } from '@/modules/entitlements/entitlements.module';
 import { HealthModule } from '@/modules/health/health.module';
@@ -138,10 +140,13 @@ import { UsersModule } from '@/modules/users/users.module';
     OnboardingModule,
     SecurityModule,
     ComplianceModule,
+    PlatformModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    // Platform maintenance: needs the principal, so right after authentication (Phase 5 / Module 5).
+    { provide: APP_GUARD, useClass: MaintenanceGuard },
     { provide: APP_GUARD, useClass: TenantGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },

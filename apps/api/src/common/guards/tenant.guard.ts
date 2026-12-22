@@ -1,7 +1,8 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
-import { ForbiddenError, TenantRequiredError } from '../errors/domain-errors';
+import { isPlatformSession } from '../auth/principal';
+import { ForbiddenError, PlatformSessionRequiredError, TenantRequiredError } from '../errors/domain-errors';
 import { NO_TENANT_KEY } from '../decorators/allow-no-tenant.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { requestContext } from '../request-context';
@@ -60,6 +61,10 @@ export class TenantGuard implements CanActivate {
 
     if (!user.isSuperAdmin) {
       throw new ForbiddenError('You cannot access another workspace.');
+    }
+    // Acting inside a customer's workspace needs the platform sign-in (2FA).
+    if (!isPlatformSession(user)) {
+      throw new PlatformSessionRequiredError();
     }
 
     const tenant = await this.session.requireActiveTenant(requested);

@@ -335,3 +335,128 @@ Module 6 measures the end-to-end effect against the p95 targets.
 - `retained_invoices` are not purged after `retainUntil` yet. The first rows expire in 2034; the purge is tracked for Phase 6.
 - Super admin 2FA, separate login and IP rules belong to Module 5. Impersonating staff are exempt from workspace 2FA/IP/expiry rules.
 
+## Module 5 — Super admin console (2026-12-23)
+
+### What shipped
+
+- **Platform sign-in** (`/admin/login`, `POST /auth/admin/login`):
+  - only super admins of the platform workspace; 2FA is mandatory (staff without it are told to enrol first);
+  - always password → code; the device is never remembered;
+  - the session is marked `admin:password+totp` and ends after `PLATFORM_SESSION_HOURS` (8);
+  - `PLATFORM_ADMIN_IP_ALLOWLIST` is checked at sign-in, at refresh and on every console request.
+- **Only that session reaches the console.** A normal session of the same super admin gets 403 `PLATFORM_SESSION_REQUIRED` on every `/admin/*` route, on impersonation (`X-Tenant-Id`) and on `switch-tenant`; the web sends them to `/admin/login?next=…`. The three existing suites that used a super admin (billing webhooks, entitlement overrides, dead letters) now sign in through a shared `platformSession()` test helper.
+- **Overview** (`/admin`): MRR, ARR, paying / trialing / past-due counts, 12-month NRR, 90-day trial conversion, and per month:
+  - MRR with new, expansion, contraction and churned movements;
+  - ARPA, NRR, logo churn, trials converted;
+  - AI cost, and AI cost as a share of MRR.
+
+  Every definition lives in one file, `modules/platform/saas-metrics.ts`: MRR counts ACTIVE and PAST_DUE subscriptions only, a yearly price ÷ 12, plus add-on packs; non-USD at `PLATFORM_FX_RATES`. Numbers come from monthly snapshots (`platform_metric_snapshots`), written nightly (02:30 IST) or on *Recompute now*. Each month's snapshot is rewritten until the month ends, then frozen.
+- **Health score** (0–100), stored with the snapshot and computed live on the detail page:
+  - adoption 40 (seats active in 14 days);
+  - activity 25 (jobs, candidates, applications and placements in 30 days, against 25 per active seat);
+  - billing 15;
+  - setup 10 (onboarded, real data beyond the sample, billing details);
+  - support 10 (minus open tickets and failed jobs this week).
+- **Workspaces** (`/admin/tenants`): search by name, slug, id or a member's email; filter by status; sort by newest, MRR, health or name. Each row shows plan, MRR, seats and users, health and last activity.
+  - **Detail page:** subscription, health factors, usage against every plan limit, record counts, admins (with 2FA status), open tickets, scheduled deletion, flags that are on, MRR history, recent audit, and internal notes (platform-only).
+  - **Actions:**
+    - *suspend*: reason required; members are locked out at their next request (402 `TENANT_SUSPENDED`);
+    - *lift suspension*: back to TRIAL, ACTIVE or PAST_DUE to match the subscription;
+    - *extend trial*: 1–60 days, on both the subscription and the workspace, entitlements re-read;
+    - *open workspace*.
+
+    Each action is written to the workspace's own audit log.
+- **Feature flags** (`/admin/flags`, `GET /features`, `useFeature()` in the web):
+  - resolution order: deny list, then allow list, then enabled + plan list + a stable rollout bucket (`sha256(key:tenant) mod 100`);
+  - raising the percentage never switches a workspace off;
+  - servers read the rules through a 30-second cache;
+  - the console shows how many workspaces each flag is on for.
+- **Queues** (`/admin/queues`): counts for every BullMQ queue, pause and resume, recent jobs by state, and retry of a failed job. Job payloads are never returned. Failed jobs (dead letters) stay on their own page.
+- **Webhooks & drift** (`/admin/billing`): the Module 2 webhook log with filters and replay, plus reconciliation drift (open / all).
+- **Deliverability** (`/admin/deliverability`): sent, bounced and failed counts, opt-outs and bounce rate over 7, 30 or 90 days; by day; the workspaces with the most bounces; the system email queue backlog.
+- **Maintenance** (`/admin/maintenance`, public `GET /status`):
+  - *read-only* refuses writes; *full* refuses everything (503 `MAINTENANCE`);
+  - optional message and end time; a passed end time switches it off by itself;
+  - `MaintenanceGuard` runs right after authentication and never blocks platform sessions or the `@AllowDuringMaintenance()` routes (health, sign-in/refresh/sign-out/session, status, announcements, payment webhooks, email tracking);
+  - the app shows a banner in read-only and a full-screen notice in full mode, polling every minute and re-checking at once on a 503.
+- **Announcements** (`/admin/announcements`, `GET /announcements`): info, warning or critical, targeted by plan, workspace and permission, inside a start/end window, optionally dismissible. Each member's dismissals live in their `uiState`. Shown as a bar under the top bar.
+- **Platform audit log** (`/admin/audit`): staff actions across every workspace (impersonated writes and anything done by a super admin) or all activity, filterable by workspace and actor.
+- Sidebar → *Platform* lists the console; the console has its own section tabs.
+- **Schema** (`20261226090000_phase5_platform`): platform tables `platform_metric_snapshots`, `feature_flags`, `platform_settings`, `announcements` and `platform_tenant_notes`, all in `PLATFORM_MODELS`.
+- **Config:** new env `PLATFORM_ADMIN_IP_ALLOWLIST`, `PLATFORM_SESSION_HOURS`, `PLATFORM_FX_RATES`, `AI_CREDIT_COST_USD`, `AI_PARSE_COST_USD`; new `platform` queue.
+- **Docs:** `docs/SECURITY.md` §5a (platform staff) and seven new `asSystem` rows in §3.
+
+### Deviations from the plan
+
+- **Bull Board is replaced by a native queue page.** Bull Board would have needed a second auth path (an Express mount outside Nest guards) and shows job payloads. The native page sits behind the same platform-session guard and never returns payloads.
+- **Fewer tables than planned:**
+
+  | Planned | Built as |
+  |---|---|
+  | `SaasMetricMonthly` + `TenantHealth` | one `PlatformMetricSnapshot` per workspace per month |
+  | `FeatureFlagRule` | the rules are columns on `FeatureFlag` |
+  | `MaintenanceWindow` | a `PlatformSetting` row |
+  | `PlatformAuditLog` | the existing `audit_logs`, read across workspaces (one trail, which the customer also sees) |
+  | `Lead` | moves to Module 7 with the demo form |
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit: `saas-metrics.spec.ts` (8 tests) | ✅ 8/8 |
+| Unit: `platform-rules.spec.ts` (9 tests) | ✅ 9/9 |
+| typecheck / lint / unit / build | see the close-out run below |
+| `test/platform.e2e-spec.ts` (16 tests) | ⏳ written, **not yet run** (Docker not running) |
+| Updated `billing`, `entitlements`, `worker-failures` e2e suites (platform session helper) | ⏳ not yet run |
+| Playwright `platform.spec.ts` | ⏳ written, not yet run |
+| `[ext]` staff accounts, IP allowlist, rollup alerting, FX and AI cost rates | LAUNCH-CHECKLIST.md §Platform console |
+
+`saas-metrics.spec.ts` covers MRR (yearly ÷ 12, add-ons, statuses), the movement classes, NRR, a cohort, and the health score bounds.
+
+`platform-rules.spec.ts` covers:
+
+- rollout buckets: stable, roughly uniform, independent per flag, monotonic;
+- flag precedence: deny > allow > disabled; plan limits; 0%;
+- announcement windows and targeting by workspace, plan and permission.
+
+`platform.e2e-spec.ts` covers:
+
+- **platform sign-in:**
+  - tenant admin 401; super admin outside the platform workspace 401;
+  - no 2FA 403; challenge only, no cookies; wrong password 401;
+- **a normal super admin session:** 403 `PLATFORM_SESSION_REQUIRED` on the console and on impersonation; the platform session reaches both;
+- tenant admins refused every console route;
+- **the directory:**
+  - sort, plan, MRR, health, search by name and by member email;
+  - detail with usage and admins; 404, and 403 for the platform workspace;
+- **suspend and lift:**
+  - 409 on a second suspend;
+  - member locked out with 402; sign-in 402;
+  - restored; both entries in the workspace's audit log;
+- **extend trial:**
+  - exact +14 days on the subscription and the workspace;
+  - 409 on a paid workspace; 422 over 60 days;
+  - notes kept platform-only;
+- **metrics:** refresh counts, MRR/ARR, paying and trialing, new MRR, idempotent rollup;
+- **flags:**
+  - allow on a disabled flag; plan + deny; deny removed;
+  - delete; 409 duplicate; 422 bad key; 404;
+- **queues:** every queue listed, no payloads, 404 unknown queue and job;
+- **deliverability:** totals, bounce rate, top workspace;
+- **maintenance:**
+  - read-only: reads OK, writes 503 with details;
+  - full: reads 503; session, sign-in and health still work; staff and impersonation still work;
+  - off again; a passed `until` ends maintenance;
+- **announcements:** workspace / permission / schedule targeting, per-member dismiss, non-dismissible stays, 404, end;
+- **audit log:** staff scope includes suspension and flag entries and excludes customer actions; workspace filter; all scope;
+- a second staff member signs in with their own 2FA.
+
+The Playwright spec has the seeded super admin enrol 2FA, get sent from `/admin` to the platform sign-in, sign in with a code (no "remember device"), recompute metrics, open the Acme Demo workspace, and switch read-only maintenance on (banner) and off. It then turns 2FA off again so the seed stays reusable.
+
+### Known limitations
+
+- MRR uses fixed FX rates from config, not daily rates. That is fine for trends; finance should use the invoices.
+- Snapshots are monthly. A workspace that starts and cancels inside one month never shows as MRR. Daily granularity can come later if it matters.
+- Flag and maintenance caches are per API instance (30 s and 5 s). A change takes up to that long to reach every server.
+- *Open workspace* uses the existing `switch-tenant` flow. Impersonation still sends `X-Tenant-Id` per request, as in Phase 1.
+

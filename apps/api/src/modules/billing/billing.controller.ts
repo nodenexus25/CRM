@@ -34,6 +34,7 @@ import {
 import type { Request } from 'express';
 import { z } from 'zod';
 
+import { AllowDuringMaintenance } from '@/common/decorators/maintenance.decorator';
 import { Audit } from '@/common/decorators/audit.decorator';
 import { AllowWhenReadOnly, AllowWhenSuspended } from '@/common/decorators/entitlements.decorator';
 import { Public } from '@/common/decorators/public.decorator';
@@ -226,6 +227,7 @@ export class BillingController {
 @ApiTags('billing')
 @Public()
 @SkipThrottle()
+@AllowDuringMaintenance()
 @Controller('billing/webhooks')
 export class BillingWebhooksController {
   constructor(private readonly events: BillingEventsService) {}

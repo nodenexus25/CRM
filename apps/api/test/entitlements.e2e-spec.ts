@@ -10,6 +10,7 @@ import {
 } from './factories';
 import { disconnectTestDatabases, getSystemPrisma, resetDatabase } from './utils/db';
 import { createTestApp, type TestApp } from './utils/test-app';
+import { platformSession } from './utils/platform-session';
 import { TestHttpClient } from './utils/test-http';
 
 /**
@@ -50,16 +51,7 @@ describe('Entitlements (e2e)', () => {
   });
 
   async function superAdmin(): Promise<TestHttpClient> {
-    const platform = await createTenantScenario({ name: 'Platform', isPlatform: true });
-    const staff = await createUser({
-      tenantId: platform.tenant.id,
-      email: `staff-${Date.now()}@example.test`,
-      roleKey: 'TENANT_ADMIN',
-      isSuperAdmin: true,
-    });
-    const client = new TestHttpClient(testApp.server, testApp.prefix);
-    await client.login(staff.email, TEST_PASSWORD);
-    return client;
+    return (await platformSession(testApp.server, testApp.prefix)).http;
   }
 
   describe('public catalogue', () => {

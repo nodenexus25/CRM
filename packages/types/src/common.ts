@@ -192,6 +192,10 @@ export const ERROR_CODES = {
   PASSWORD_BREACHED: 'PASSWORD_BREACHED',
   /** 403: the workspace's password max age has passed; change it to continue. */
   PASSWORD_EXPIRED: 'PASSWORD_EXPIRED',
+  /** 403: platform routes need a session from the platform sign-in (with 2FA). */
+  PLATFORM_SESSION_REQUIRED: 'PLATFORM_SESSION_REQUIRED',
+  /** 503: the platform is in maintenance (read-only or fully closed). */
+  MAINTENANCE: 'MAINTENANCE',
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 
@@ -204,6 +208,7 @@ export const NEXT_ACTIONS = {
   CONTACT_SUPPORT: 'CONTACT_SUPPORT',
   SETUP_TWO_FACTOR: 'SETUP_TWO_FACTOR',
   CHANGE_PASSWORD: 'CHANGE_PASSWORD',
+  PLATFORM_LOGIN: 'PLATFORM_LOGIN',
 } as const;
 export type NextAction = (typeof NEXT_ACTIONS)[keyof typeof NEXT_ACTIONS];
 

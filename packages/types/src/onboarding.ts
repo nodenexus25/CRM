@@ -182,10 +182,13 @@ export const tourParamSchema = z.object({ tour: tourKeySchema });
 
 export interface UiState {
   tours: Partial<Record<TourKey, string>>;
+  dismissedAnnouncements?: string[];
 }
 
 export const uiStateSchema = z.object({
   tours: z.record(z.string().datetime()).default({}),
+  /** Announcement ids this user closed (Phase 5 / Module 5); newest 200 kept. */
+  dismissedAnnouncements: z.array(z.string().max(64)).max(200).default([]),
 });
 
 // ---------------------------------------------------------------------------

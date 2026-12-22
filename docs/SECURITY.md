@@ -101,6 +101,13 @@ system pool too. There are two audit trails:
 | `modules/compliance/retention.service.ts` `sweep` | lists workspaces for the nightly retention run; each one's erasures and purges then run inside `runInTenant` |
 | `modules/compliance/workspace-deletion.service.ts` `executeDue`, `execute` | finds due deletions across tenants, then deletes a whole tenant (the tenant row is a platform table), copies its tax invoices to `retained_invoices` and writes the `deletion_certificates` row — both platform tables that outlive the tenant |
 | `modules/compliance/workspace-deletion.service.ts` `certificate`, `notifyAdmins` | public certificate check by number (no tenant); admin emails for a deletion request read role grants of the ambient tenant only (`tenantId` filter) |
+| `modules/platform/platform-metrics.service.ts` `live`, `rollup`, `summary` | the super admin console's SaaS metrics: one workspace's live numbers (every query filtered by `tenantId`), the nightly snapshot of every workspace, and the cross-tenant monthly summary from `platform_metric_snapshots` (a platform table) |
+| `modules/platform/tenant-directory.service.ts` `list`, `detail`, `suspend`, `unsuspend`, `extendTrial`, `addNote` | the console's workspace directory and support actions; detail queries filter by the requested `tenantId`, actions are audited into that workspace's own log |
+| `modules/platform/feature-flags.service.ts` `rules`, `list`, CRUD | `feature_flags` is a platform table; `list` reads every workspace's plan to count where a flag is on |
+| `modules/platform/deliverability.service.ts` `report` | outbound email counts across workspaces (aggregates only; no addresses or bodies) |
+| `modules/platform/maintenance.service.ts` `state`, `set` | the `maintenance` row of `platform_settings` (platform table, read through a 5-second cache by `MaintenanceGuard`) |
+| `modules/platform/announcements.service.ts` | `announcements` is a platform table; the member's own `uiState` is read and written in tenant scope |
+| `modules/platform/platform-audit.service.ts` `list` | the platform audit log: `audit_logs` across workspaces, staff actions by default |
 
 Narrowing candidates: `exports.process`, `report-delivery.deliver` and
 `loadMetricsSettings` already know the tenant id. They can move to `runInTenant` and are
@@ -122,7 +129,7 @@ tracked for Phase 6.
   - *IP allowlist* (IPv4/IPv6 CIDR, `node:net` BlockList): checked at password sign-in, at refresh and on every request (403 `IP_NOT_ALLOWED`). A save that would exclude the admin's own address is refused. Behind a proxy the client IP comes from Express `trust proxy` (set per environment in Module 6).
   - *Passwords:* minimum length (10–128), breached-password refusal (HIBP range API with `Add-Padding`, k-anonymity: only 5 hex characters of the SHA-1 leave the server; fails open after `HIBP_TIMEOUT_MS`), refusal of passwords containing the user's name or email, optional expiry (403 `PASSWORD_EXPIRED` until changed).
   - *Session lifetime:* sign every session out after N days, however active (checked at refresh from the family's first token).
-  - Impersonating platform staff are exempt from the 2FA, IP and expiry rules (their own controls are Module 5's).
+  - Impersonating platform staff are exempt from the 2FA, IP and expiry rules; their own controls are in §5a.
 - **SSO.** SAML 2.0 / OIDC settings can be stored (the OIDC client secret encrypted, write-only) and our service-provider URLs are shown, but the sign-in flow is **not implemented**: `available: false`, and enforcing SSO is refused. It ships with the first Enterprise customer; this paragraph changes when it does.
 
 ## 5. Authorisation
@@ -130,6 +137,16 @@ tracked for Phase 6.
 - Permissions are `resource:action` keys with `_all` / `_own` scope (`packages/types/src/permissions.ts`), checked by `PermissionsGuard` and re-checked in services for `_own`.
 - Built-in roles are seeded per tenant; custom roles can only combine catalogue keys.
 - Super admin endpoints are guarded by `SuperAdminGuard` and audited.
+
+## 5a. Platform staff (super admin console)
+
+- **A separate sign-in.** `POST /auth/admin/login` only knows users with `isSuperAdmin` in the platform workspace (`tenants.isPlatform`), and refuses them unless 2FA is on. It always answers with a challenge, never a session; the code then issues a session whose `authMethod` starts with `admin:` (carried in the access token as `amr`). It never remembers the device.
+- **Only a platform session reaches the console.** `SuperAdminGuard` requires `isSuperAdmin` **and** a platform session (`isPlatformSession`), else 403 `PLATFORM_SESSION_REQUIRED` (the web sends staff to `/admin/login`). The same person signed in the normal way is an ordinary member of the platform workspace. Impersonation (`X-Tenant-Id`) and `POST /auth/switch-tenant` need a platform session too.
+- **Network.** `PLATFORM_ADMIN_IP_ALLOWLIST` (CIDR list; empty = anywhere) is checked at the platform sign-in, at every refresh of a platform session and by `SuperAdminGuard` on every console request.
+- **Short sessions.** A platform session ends `PLATFORM_SESSION_HOURS` (8) after sign-in, however active; the refresh refuses it after that.
+- **Audit.** Console actions on a workspace (suspend, lift, extend trial) are written to **that workspace's** audit log with the staff member as actor, so its admins see them; impersonated writes are flagged `isImpersonated`. Flags, maintenance, queue and announcement changes are audited in the platform workspace. *Platform → Audit log* shows all of it. Internal notes on a workspace are platform-only and never reach the customer.
+- **Queues without payloads.** The console's queue view returns job ids, names, the tenant id and the failure reason only; job data can hold candidate details and never leaves the server.
+- **Maintenance mode** (`read_only` refuses writes, `full` refuses everything, 503 `MAINTENANCE`) never blocks platform sessions or the `@AllowDuringMaintenance()` routes: health, sign-in/refresh/sign-out/session, the public status, announcements, payment webhooks and email tracking.
 
 ## 6. Payments (PCI DSS SAQ-A)
 

@@ -31,6 +31,9 @@ const PROTECTED_PREFIXES = [
   '/support',
 ] as const;
 
+/** Platform staff sign-in (2FA always); public even though it lives under /admin. */
+const PLATFORM_LOGIN_ROUTE = '/admin/login';
+
 /** Signed-in users are bounced away from these. */
 const GUEST_ONLY_ROUTES = ['/login', '/signup', '/w'] as const;
 
@@ -69,7 +72,9 @@ export function middleware(request: NextRequest): NextResponse {
   const hasSessionCookie =
     Boolean(request.cookies.get(ACCESS_COOKIE)?.value) || Boolean(request.cookies.get(REFRESH_COOKIE)?.value);
 
-  if (!hasSessionCookie && matchesPrefix(pathname, PROTECTED_PREFIXES)) {
+  // The platform console's own sign-in sits under /admin but must be reachable signed out.
+  const isPlatformLogin = pathname === PLATFORM_LOGIN_ROUTE;
+  if (!hasSessionCookie && !isPlatformLogin && matchesPrefix(pathname, PROTECTED_PREFIXES)) {
     const url = request.nextUrl.clone();
     url.pathname = '/login';
     url.search = '';

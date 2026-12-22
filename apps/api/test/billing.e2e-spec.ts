@@ -9,6 +9,7 @@ import { EntitlementService } from '@/modules/entitlements/entitlement.service';
 import { createTenantScenario, createUser, subscribeTenant, TEST_PASSWORD, type TenantScenario } from './factories';
 import { disconnectTestDatabases, getSystemPrisma, resetDatabase } from './utils/db';
 import { createTestApp, type TestApp } from './utils/test-app';
+import { platformSession } from './utils/platform-session';
 import { TestHttpClient } from './utils/test-http';
 
 const DAY = 86_400_000;
@@ -415,10 +416,7 @@ describe('Billing (e2e)', () => {
       await http.login(alpha.admin.email, TEST_PASSWORD);
       await pay(http, { planCode: 'GROWTH', interval: 'month', seats: 3 });
 
-      const platform = await createTenantScenario({ name: 'Platform', isPlatform: true });
-      const staff = await createUser({ tenantId: platform.tenant.id, email: `staff-${Date.now()}@example.test`, roleKey: 'TENANT_ADMIN', isSuperAdmin: true });
-      const admin = new TestHttpClient(testApp.server, testApp.prefix);
-      await admin.login(staff.email, TEST_PASSWORD);
+      const { http: admin } = await platformSession(testApp.server, testApp.prefix);
 
       const list = await admin.get('/admin/billing/webhooks');
       expect(list.status).toBe(200);

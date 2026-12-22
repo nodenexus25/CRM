@@ -94,6 +94,14 @@ export const envSchema = z
     TRUSTED_DEVICE_DAYS: z.coerce.number().int().min(1).max(90).default(30),
     WORKSPACE_DELETION_COOLING_DAYS: z.coerce.number().int().min(0).max(90).default(7),
     INVOICE_RETENTION_YEARS: z.coerce.number().int().min(1).max(20).default(8),
+    /** Phase 5 / Module 5: platform console. Comma-separated CIDRs; empty = any network. */
+    PLATFORM_ADMIN_IP_ALLOWLIST: z.string().trim().optional(),
+    PLATFORM_SESSION_HOURS: z.coerce.number().int().min(1).max(72).default(8),
+    /** USD per unit of each billing currency, `INR:0.012,EUR:1.08`. */
+    PLATFORM_FX_RATES: z.string().trim().default('INR:0.012'),
+    /** What one AI credit / one resume parse costs us, in USD (for AI cost vs revenue). */
+    AI_CREDIT_COST_USD: z.coerce.number().min(0).max(10).default(0.002),
+    AI_PARSE_COST_USD: z.coerce.number().min(0).max(10).default(0.01),
 
     // Onboarding & support (Phase 5 / Module 3)
     BLOCKED_SIGNUP_DOMAINS: z.string().trim().default(''),

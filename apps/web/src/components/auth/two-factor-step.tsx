@@ -17,10 +17,12 @@ interface TwoFactorStepProps {
   challenge: LoginChallenge;
   onSignedIn: (session: AuthSessionResponse) => void;
   onCancel: () => void;
+  /** Offer "don't ask again on this device" (never for the platform console). */
+  allowRemember?: boolean;
 }
 
 /** Second sign-in step: a code from the authenticator app, or a recovery code. */
-export function TwoFactorStep({ challenge, onSignedIn, onCancel }: TwoFactorStepProps) {
+export function TwoFactorStep({ challenge, onSignedIn, onCancel, allowRemember = true }: TwoFactorStepProps) {
   const [mode, setMode] = useState<'code' | 'recovery'>('code');
   const [value, setValue] = useState('');
   const [rememberDevice, setRememberDevice] = useState(false);
@@ -42,7 +44,7 @@ export function TwoFactorStep({ challenge, onSignedIn, onCancel }: TwoFactorStep
         {
           challengeToken: challenge.challengeToken,
           ...(mode === 'code' ? { code: trimmed } : { recoveryCode: value.trim() }),
-          rememberDevice,
+          rememberDevice: allowRemember && rememberDevice,
         },
         { skipAuthRetry: true },
       );
@@ -86,12 +88,14 @@ export function TwoFactorStep({ challenge, onSignedIn, onCancel }: TwoFactorStep
         />
       </div>
 
+      {allowRemember ? (
       <div className="flex items-center gap-2">
         <Checkbox id="remember-device" checked={rememberDevice} onCheckedChange={(checked) => setRememberDevice(checked === true)} />
         <Label htmlFor="remember-device" className="text-sm font-normal text-muted-foreground">
           Don’t ask again on this device for 30 days
         </Label>
       </div>
+      ) : null}
 
       <Button type="submit" className="w-full" loading={pending}>
         Verify and sign in

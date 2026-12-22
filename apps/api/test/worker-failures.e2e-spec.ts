@@ -4,9 +4,10 @@ import type { Queue } from 'bullmq';
 
 import { QUEUE_NAMES, type EmailJob } from '@/infra/queue/queue.constants';
 
-import { createTenantScenario, createUser, TEST_PASSWORD, type TenantScenario } from './factories';
+import { createTenantScenario, TEST_PASSWORD, type TenantScenario } from './factories';
 import { disconnectTestDatabases, getSystemPrisma, resetDatabase } from './utils/db';
 import { createTestApp, type TestApp } from './utils/test-app';
+import { platformSession } from './utils/platform-session';
 import { TestHttpClient } from './utils/test-http';
 
 /**
@@ -137,14 +138,8 @@ describe('Worker failures (e2e)', () => {
     expect((await http.post(`/admin/dead-letters/${row.id}/resolve`, { body: {} })).status).toBe(403);
     http.clearCookies();
 
-    const other = await createTenantScenario();
-    const platform = await createUser({
-      tenantId: other.tenant.id,
-      email: 'platform-admin@example.test',
-      roleKey: 'TENANT_ADMIN',
-      isSuperAdmin: true,
-    });
-    await http.login(platform.email, TEST_PASSWORD);
+    // A super admin needs a platform session (2FA, platform sign-in) for the console.
+    http = (await platformSession(testApp.server, testApp.prefix)).http;
 
     const open = await http.get('/admin/dead-letters');
     expect(open.status).toBe(200);

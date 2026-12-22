@@ -16,6 +16,7 @@ export const QUEUE_NAMES = {
   goals: 'goals',
   billing: 'billing',
   compliance: 'compliance',
+  platform: 'platform',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -114,3 +115,6 @@ export type BillingJob = { kind: 'webhook'; eventId: string } | { kind: 'lifecyc
 export type ComplianceJob =
   | { kind: 'workspace-export'; exportId: string; tenantId: string }
   | { kind: 'sweep' };
+
+/** `platform` queue: the nightly SaaS metrics rollup. */
+export type PlatformJob = { kind: 'metrics-rollup' };

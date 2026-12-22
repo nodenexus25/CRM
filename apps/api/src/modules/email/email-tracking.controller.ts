@@ -18,6 +18,7 @@ import {
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 
+import { AllowDuringMaintenance } from '@/common/decorators/maintenance.decorator';
 import { Audit } from '@/common/decorators/audit.decorator';
 import { NoEnvelope } from '@/common/decorators/no-envelope.decorator';
 import { Public } from '@/common/decorators/public.decorator';
@@ -37,6 +38,7 @@ const idParamSchema = z.object({ id: idSchema });
  * response is cache-busting so a client that caches images still reports opens.
  */
 @ApiTags('email-tracking')
+@AllowDuringMaintenance()
 @Controller('t')
 @Public()
 @NoEnvelope()

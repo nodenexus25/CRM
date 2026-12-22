@@ -241,3 +241,15 @@ export class PasswordExpiredError extends AppError {
   }
 }
 
+
+export class PlatformSessionRequiredError extends AppError {
+  constructor(message = 'Sign in to the platform console (with two-factor authentication) to do this.') {
+    super(message, { status: HttpStatus.FORBIDDEN, code: ERROR_CODES.PLATFORM_SESSION_REQUIRED, nextAction: 'PLATFORM_LOGIN' });
+  }
+}
+
+export class MaintenanceError extends AppError {
+  constructor(message: string, details?: unknown) {
+    super(message, { status: HttpStatus.SERVICE_UNAVAILABLE, code: ERROR_CODES.MAINTENANCE, details });
+  }
+}

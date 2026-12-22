@@ -74,3 +74,14 @@ Code: `apps/api/src/modules/security/*`, `apps/api/src/modules/compliance/*`. De
 - [ ] **owner** SSO: SAML/OIDC settings are stored but the sign-in flow is not built. Schedule it with the first Enterprise customer that needs it; until then the pricing page says "SSO on Enterprise, set up with you".
 - [ ] **owner** Name a `security@` inbox owner; the public `/security` page promises acknowledgement within two working days.
 
+## Platform console (super admin)
+
+Code: `apps/api/src/modules/platform/*`, `apps/web/src/app/(app)/admin/*`. Design: `docs/SECURITY.md` §5a.
+
+- [ ] **eng** Set `PLATFORM_ADMIN_IP_ALLOWLIST` in production to the office / VPN egress ranges. Empty means the console answers from anywhere (2FA still required).
+- [ ] **eng** Create each staff account as a super admin of the platform workspace (seeded as `talentflow-platform`), have them enrol 2FA through a normal sign-in, then use `/admin/login`. Remove the seeded `superadmin@talentflow.test` account (or change its email and password) before launch.
+- [ ] **eng** Confirm the nightly `platform` metrics rollup runs (02:30 IST) and alerts on failure. Run *Recompute now* once after the first deploy so the console has a current month.
+- [ ] **owner** Set `PLATFORM_FX_RATES` (INR → USD) and review it each quarter; MRR in the console is reported in USD at that fixed rate. Set `AI_CREDIT_COST_USD` / `AI_PARSE_COST_USD` from the AI provider's actual bills.
+- [ ] **owner** Agree when staff may suspend a workspace (abuse, legal request, fraud) and who may do it. Suspension locks every member out at once, so it needs a written reason; billing suspensions stay automatic.
+- [ ] **owner** Write the maintenance announcement template and the status-page wording (Module 6) to use with read-only and full maintenance.
+

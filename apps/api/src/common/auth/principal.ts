@@ -12,6 +12,8 @@ export interface AccessTokenPayload {
   sad?: boolean;
   /** True when a super admin is acting inside a tenant they do not belong to. */
   imp?: boolean;
+  /** How the session signed in: `password`, `password+totp`, `admin:password+totp`… */
+  amr?: string;
   iat?: number;
   exp?: number;
 }
@@ -36,6 +38,8 @@ export interface AuthenticatedUser {
   id: string;
   tenantId: string;
   sessionId: string;
+  /** How this session signed in (`amr`); `admin:` marks a platform sign-in. */
+  authMethod?: string;
   email: string;
   firstName: string;
   lastName: string;
@@ -47,4 +51,9 @@ export interface AuthenticatedUser {
   twoFactorEnabled?: boolean;
   /** When the password was last set (falls back to the account creation date). */
   passwordSetAt?: Date | null;
+}
+
+/** A super admin signed in through the platform sign-in (2FA): the only session that reaches platform routes. */
+export function isPlatformSession(user: Pick<AuthenticatedUser, 'isSuperAdmin' | 'authMethod'> | undefined): boolean {
+  return Boolean(user?.isSuperAdmin && user.authMethod?.startsWith('admin:'));
 }

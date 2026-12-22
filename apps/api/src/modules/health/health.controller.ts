@@ -2,6 +2,7 @@ import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { HealthResponse } from '@talentflow/types';
 
+import { AllowDuringMaintenance } from '@/common/decorators/maintenance.decorator';
 import { AllowNoTenant } from '@/common/decorators/allow-no-tenant.decorator';
 import { NoEnvelope } from '@/common/decorators/no-envelope.decorator';
 import { Public } from '@/common/decorators/public.decorator';
@@ -21,6 +22,7 @@ const SERVICE_VERSION = process.env.APP_VERSION ?? '0.1.0';
 @Public()
 @AllowNoTenant()
 @NoEnvelope()
+@AllowDuringMaintenance()
 @Controller('health')
 export class HealthController {
   private readonly startedAt = Date.now();
