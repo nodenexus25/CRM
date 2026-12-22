@@ -49,6 +49,9 @@ process.env.EMAIL_WEBHOOK_SECRET = 'e2e-webhook-secret-value';
 // Billing (Phase 5): the fake provider, and a GST-registered seller in
 // Karnataka so CGST/SGST, IGST and export invoices are all exercised.
 process.env.BILLING_FAKE_ENABLED = 'true';
+// Module 4: no calls to the breach API from tests (the range client is unit-tested with a stub).
+process.env.HIBP_ENABLED = 'false';
+process.env.WORKSPACE_DELETION_COOLING_DAYS = '14';
 process.env.BILLING_FAKE_WEBHOOK_SECRET = 'e2e-fake-billing-secret';
 process.env.STRIPE_ENABLED = 'false';
 process.env.RAZORPAY_ENABLED = 'false';

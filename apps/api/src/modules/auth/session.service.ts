@@ -47,7 +47,7 @@ export class SessionService {
   async resolveAuthenticatedUser(payload: AccessTokenPayload): Promise<AuthenticatedUser> {
     const record = await this.prisma.client.user.findFirst({
       where: { id: payload.sub, deletedAt: null },
-      include: { userRoles: { include: { role: true } } },
+      include: { userRoles: { include: { role: true } }, twoFactor: { select: { enabledAt: true } } },
     });
 
     if (!record) {
@@ -77,6 +77,8 @@ export class SessionService {
       isImpersonating: Boolean(payload.imp),
       roles: toSessionRoles(record),
       permissions,
+      twoFactorEnabled: Boolean(record.twoFactor?.enabledAt),
+      passwordSetAt: record.passwordChangedAt ?? record.createdAt,
     };
   }
 

@@ -195,3 +195,49 @@ export class WorkspaceReadOnlyError extends AppError {
     });
   }
 }
+
+// -----------------------------------------------------------------------------
+// Account security (Phase 5 / Module 4)
+// -----------------------------------------------------------------------------
+
+export class TwoFactorSetupRequiredError extends AppError {
+  constructor(message = 'This workspace requires two-factor authentication. Set it up to continue.') {
+    super(message, {
+      status: HttpStatus.FORBIDDEN,
+      code: ERROR_CODES.TWO_FACTOR_SETUP_REQUIRED,
+      nextAction: 'SETUP_TWO_FACTOR',
+    });
+  }
+}
+
+export class TwoFactorInvalidError extends AppError {
+  constructor(message = 'That code is not valid. Check your authenticator app and try again.') {
+    super(message, { status: HttpStatus.UNAUTHORIZED, code: ERROR_CODES.TWO_FACTOR_INVALID });
+  }
+}
+
+export class IpNotAllowedError extends AppError {
+  constructor(message = 'Your workspace only allows sign-ins from approved networks. Contact your administrator.') {
+    super(message, { status: HttpStatus.FORBIDDEN, code: ERROR_CODES.IP_NOT_ALLOWED });
+  }
+}
+
+export class PasswordBreachedError extends AppError {
+  constructor(count: number) {
+    super(
+      `This password has appeared in ${count.toLocaleString('en-US')} data breaches. Choose a different one.`,
+      {
+        status: HttpStatus.UNPROCESSABLE_ENTITY,
+        code: ERROR_CODES.PASSWORD_BREACHED,
+        details: [{ path: 'password', message: 'This password appears in known data breaches', code: 'breached' }],
+      },
+    );
+  }
+}
+
+export class PasswordExpiredError extends AppError {
+  constructor(message = 'Your password has expired under your workspace policy. Change it to continue.') {
+    super(message, { status: HttpStatus.FORBIDDEN, code: ERROR_CODES.PASSWORD_EXPIRED, nextAction: 'CHANGE_PASSWORD' });
+  }
+}
+

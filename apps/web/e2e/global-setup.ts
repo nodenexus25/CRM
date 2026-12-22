@@ -29,6 +29,10 @@ const ROUTES: { path: string; cookie?: string }[] = [
   { path: '/billing/fake-checkout', cookie: 'tf_rt=warmup' },
   { path: '/onboarding', cookie: 'tf_rt=warmup' },
   { path: '/support', cookie: 'tf_rt=warmup' },
+  { path: '/settings/security', cookie: 'tf_rt=warmup' },
+  { path: '/settings/security-policy', cookie: 'tf_rt=warmup' },
+  { path: '/settings/data', cookie: 'tf_rt=warmup' },
+  { path: '/security' },
   { path: '/w/acme-demo' },
 ];
 

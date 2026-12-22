@@ -5,12 +5,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
-import { loginSchema, type AuthSessionResponse, type LoginInput } from '@talentflow/types';
+import { loginSchema, type AuthSessionResponse, type LoginChallenge, type LoginInput } from '@talentflow/types';
 
 import { PasswordInput } from '@/components/auth/password-input';
+import { TwoFactorStep } from '@/components/auth/two-factor-step';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -30,25 +32,48 @@ export function LoginForm({ workspaceSlug }: { workspaceSlug?: string } = {}) {
     defaultValues: { email: '', password: '', rememberMe: false },
   });
 
+  const [challenge, setChallenge] = useState<LoginChallenge | null>(null);
+
   const requested = searchParams.get('next');
   const destination = requested?.startsWith('/') ? requested : '/dashboard';
 
+  const signedIn = (session: AuthSessionResponse) => {
+    queryClient.setQueryData(queryKeys.session, session);
+    toast.success(`Welcome back, ${session.user.firstName}`);
+    router.replace(destination);
+  };
+
   const onSubmit = form.handleSubmit(async (values) => {
     try {
-      const session = await api.post<AuthSessionResponse>(
+      const result = await api.post<AuthSessionResponse | LoginChallenge>(
         '/auth/login',
         workspaceSlug ? { ...values, workspaceSlug } : values,
         { skipAuthRetry: true },
       );
-      queryClient.setQueryData(queryKeys.session, session);
-      toast.success(`Welcome back, ${session.user.firstName}`);
-      router.replace(destination);
+      if ('twoFactorRequired' in result && result.twoFactorRequired) {
+        setChallenge(result);
+        return;
+      }
+      signedIn(result as AuthSessionResponse);
     } catch (error) {
       form.setError('root', { type: 'server', message: applyApiError(error, form.setError) });
     }
   });
 
   const error = form.formState.errors.root?.message;
+
+  if (challenge) {
+    return (
+      <TwoFactorStep
+        challenge={challenge}
+        onSignedIn={signedIn}
+        onCancel={() => {
+          setChallenge(null);
+          form.setValue('password', '');
+        }}
+      />
+    );
+  }
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">

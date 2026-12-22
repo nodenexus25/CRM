@@ -10,7 +10,7 @@ const FOOTER_LINKS = [
     links: [
       { label: 'Features', href: '#features' },
       { label: 'Pricing', href: '/pricing' },
-      { label: 'Security', href: '#security' },
+      { label: 'Security', href: '/security' },
     ],
   },
   {
@@ -41,7 +41,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
               <Link href="/pricing">Pricing</Link>
             </Button>
             <Button asChild variant="ghost" size="sm">
-              <Link href="/#security">Security</Link>
+              <Link href="/security">Security</Link>
             </Button>
           </nav>
 

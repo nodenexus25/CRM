@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 import type { Env } from './validation';
 
@@ -100,6 +100,17 @@ export interface AppConfig {
   };
 
   seed: { demoEmail: string; demoPassword: string };
+
+  /** Phase 5 / Module 4: second factor, password policy, data rights. */
+  security: {
+    /** Raw 32-byte AES-256-GCM key. */
+    encryptionKey: Buffer;
+    hibpEnabled: boolean;
+    hibpTimeoutMs: number;
+    trustedDeviceDays: number;
+    deletionCoolingDays: number;
+    invoiceRetentionYears: number;
+  };
 
   /** Phase 5 / Module 3: signup checks and the support inbox. */
   onboarding: {
@@ -256,6 +267,14 @@ export function configuration(): AppConfig {
       demoEmail: env.SEED_DEMO_EMAIL ?? 'admin@acme-demo.test',
       demoPassword: env.SEED_DEMO_PASSWORD ?? 'Passw0rd!23',
     },
+    security: {
+      encryptionKey: resolveEncryptionKey(env.SECURITY_ENCRYPTION_KEY, env.JWT_ACCESS_SECRET ?? ''),
+      hibpEnabled: env.HIBP_ENABLED !== 'false',
+      hibpTimeoutMs: Number(env.HIBP_TIMEOUT_MS ?? 2000),
+      trustedDeviceDays: Number(env.TRUSTED_DEVICE_DAYS ?? 30),
+      deletionCoolingDays: Number(env.WORKSPACE_DELETION_COOLING_DAYS ?? 14),
+      invoiceRetentionYears: Number(env.INVOICE_RETENTION_YEARS ?? 8),
+    },
     onboarding: {
       blockedSignupDomains: (env.BLOCKED_SIGNUP_DOMAINS ?? '')
         .split(',')
@@ -266,3 +285,19 @@ export function configuration(): AppConfig {
     },
   };
 }
+
+/**
+ * `SECURITY_ENCRYPTION_KEY` as 32 raw bytes (hex or base64). Outside
+ * production an unset key is derived from the JWT secret so local setups
+ * keep working; production refuses to boot without one (validation.ts).
+ */
+function resolveEncryptionKey(value: string | undefined, fallbackSecret: string): Buffer {
+  if (value) {
+    const hex = /^[0-9a-f]{64}$/i.test(value) ? Buffer.from(value, 'hex') : null;
+    const key = hex ?? Buffer.from(value, 'base64');
+    if (key.length !== 32) throw new Error('SECURITY_ENCRYPTION_KEY must be 32 bytes (64 hex characters or 44 base64 characters)');
+    return key;
+  }
+  return createHash('sha256').update(`talentflow:security:${fallbackSecret}`).digest();
+}
+

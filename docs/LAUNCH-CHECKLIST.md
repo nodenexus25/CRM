@@ -61,3 +61,16 @@ at launch: `/w/{slug}` works on any host.
 - [ ] **eng** Check the migration presets against a real export from each system (Zoho Recruit, Ceipal, Manatal, JobDiva, Bullhorn). The header names follow each vendor's default export view; adjust `MIGRATION_PRESETS` in `packages/types/src/onboarding.ts` if a vendor has renamed a column.
 - [ ] **eng** Review `BLOCKED_SIGNUP_DOMAINS` monthly against signups that never verify their email.
 
+## Account security & compliance
+
+Code: `apps/api/src/modules/security/*`, `apps/api/src/modules/compliance/*`. Design: `docs/SECURITY.md` §4 and §9.
+
+- [ ] **eng** Generate `SECURITY_ENCRYPTION_KEY` (`openssl rand -hex 32`) per environment and store it in the secrets manager. Production refuses to boot without it. Never rotate it casually: every enrolled authenticator would need re-enrolment, and erasure hashes would stop matching.
+- [ ] **eng** Allow outbound HTTPS to `api.pwnedpasswords.com` from the API (breached-password check). If it is blocked the check fails open, so a missed firewall rule is silent: confirm with one known-breached password on staging.
+- [ ] **eng** Set Express `trust proxy` to the load balancer hop count (Module 6) so IP allowlists and session IPs see the client, not the proxy.
+- [ ] **eng** Confirm the nightly `compliance` schedule runs (01:45 IST) and alerts on failure: it runs workspace deletions, retention erasure, audit purges and export expiry.
+- [ ] **owner** Decide how support verifies a member who lost their phone and recovery codes before an admin resets 2FA (an admin of their workspace can reset it; for a sole admin, support needs a documented identity check).
+- [ ] **owner** Review the erasure scope and the 8-year invoice retention with counsel (DPDP Act 2023, GDPR, CGST Rule 56), and publish the retention periods in the privacy policy (Module 7).
+- [ ] **owner** SSO: SAML/OIDC settings are stored but the sign-in flow is not built. Schedule it with the first Enterprise customer that needs it; until then the pricing page says "SSO on Enterprise, set up with you".
+- [ ] **owner** Name a `security@` inbox owner; the public `/security` page promises acknowledgement within two working days.
+

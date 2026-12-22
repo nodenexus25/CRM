@@ -834,6 +834,12 @@ model Tenant {
   cancellationFeedback CancellationFeedback[]
   sampleRecords     SampleRecord[]
   supportTickets    SupportTicket[]
+  twoFactors        UserTwoFactor[]
+  trustedDevices    TrustedDevice[]
+  securityPolicy    TenantSecurityPolicy?
+  dataExports       DataExportJob[]
+  erasureRecords    ErasureRecord[]
+  deletionRequests  TenantDeletionRequest[]
 
   /// Set when the lifecycle sweep schedules deletion of an unpaid workspace.
   deletionScheduledAt DateTime?
@@ -910,6 +916,10 @@ model User {
   exportJobs        ExportJob[]        @relation("ExportJobRequester")
   reportSchedules   ReportSchedule[]   @relation("ReportScheduleOwner")
   supportTickets    SupportTicket[]    @relation("SupportTicketCreatedBy")
+  twoFactor         UserTwoFactor?
+  trustedDevices    TrustedDevice[]
+  /// Set by a password change/reset; with a tenant max age, forces a change.
+  passwordChangedAt DateTime?
 
   /// Email is unique per workspace — the same person may exist in two tenants.
   @@unique([tenantId, email])
@@ -1060,6 +1070,10 @@ model RefreshToken {
   revokedAt DateTime?
   /// Set when this token was rotated; used to detect replay of an old token.
   replacedById String?
+  /// Last refresh through this token (Phase 5 / Module 4: sessions list).
+  lastUsedAt DateTime?
+  /// How the session was started: `password`, `password+totp`, `password+recovery`, `trusted-device`, `invite`, `reset`, `signup`.
+  authMethod String?
 
   createdAt DateTime @default(now())
 
@@ -3269,3 +3283,198 @@ model SupportTicket {
   @@index([status, createdAt])
   @@map("support_tickets")
 }
+
+// -----------------------------------------------------------------------------
+// Account security & compliance (Phase 5 / Module 4)
+// -----------------------------------------------------------------------------
+
+/// TOTP second factor. The secret is AES-256-GCM encrypted at rest.
+model UserTwoFactor {
+  id              String    @id @default(cuid())
+  tenantId        String
+  userId          String    @unique
+  secretEncrypted String
+  /// Null while enrolling (secret issued, first code not yet confirmed).
+  enabledAt       DateTime?
+  /// `[{ hash, usedAt }]` — SHA-256 of each one-time recovery code.
+  recoveryCodes   Json      @default("[]")
+  /// Last accepted 30-second step, so a code cannot be replayed.
+  lastUsedStep    Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("user_two_factors")
+}
+
+/// "Remember this device for 30 days" after a second factor.
+model TrustedDevice {
+  id         String    @id @default(cuid())
+  tenantId   String
+  userId     String
+  tokenHash  String    @unique
+  label      String?
+  ip         String?
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+  @@map("trusted_devices")
+}
+
+/// Workspace security and data-retention settings, one row per tenant.
+model TenantSecurityPolicy {
+  tenantId              String   @id
+  /// Every member must enrol TOTP before using the workspace.
+  require2fa            Boolean  @default(false)
+  /// CIDR blocks (`203.0.113.0/24`, `2001:db8::/32`) or single IPs; empty = anywhere.
+  ipAllowlist           String[] @default([])
+  passwordMinLength     Int      @default(10)
+  /// Refuse passwords found in public breaches (HIBP k-anonymity range check).
+  passwordBreachCheck   Boolean  @default(true)
+  /// Force a change after this many days; null = never.
+  passwordMaxAgeDays    Int?
+  /// Sign every session out after this many days, however active; null = refresh-token lifetime.
+  sessionMaxAgeDays     Int?
+  /// `SAML` | `OIDC` | null. The sign-in flow itself ships later (see SECURITY.md §4).
+  ssoProtocol           String?
+  /// Non-secret IdP settings; secrets are encrypted inside (`clientSecretEncrypted`).
+  ssoConfig             Json     @default("{}")
+  ssoEnforced           Boolean  @default(false)
+  /// Candidates with no activity for this many months are erased (anonymised); null = keep.
+  candidateRetentionMonths Int?
+  /// Keep audit entries this many days (min 90); null = the plan's retention, which also caps it.
+  auditRetentionDays    Int?
+  updatedById           String?
+  updatedAt             DateTime @updatedAt
+  createdAt             DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("tenant_security_policies")
+}
+
+enum DataExportKind {
+  WORKSPACE
+  CANDIDATE
+}
+
+enum DataExportStatus {
+  QUEUED
+  RUNNING
+  READY
+  FAILED
+  EXPIRED
+}
+
+/// A workspace export zip (all records as CSV + JSON, plus files) or one
+/// candidate's data (subject access request).
+model DataExportJob {
+  id            String           @id @default(cuid())
+  tenantId      String
+  kind          DataExportKind
+  status        DataExportStatus @default(QUEUED)
+  subjectId     String?
+  requestedById String?
+  storageKey    String?
+  sizeBytes     Int?
+  counts        Json             @default("{}")
+  error         String?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  expiresAt     DateTime?
+  createdAt     DateTime         @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("data_export_jobs")
+}
+
+/// Proof that a person's data was erased, without keeping the data: only a
+/// keyed hash of the email/phone, so a later import can warn before re-adding them.
+model ErasureRecord {
+  id            String   @id @default(cuid())
+  tenantId      String
+  candidateId   String
+  subjectHashes String[] @default([])
+  reason        String
+  /// `request` (data subject asked), `retention` (policy sweep), `admin`.
+  source        String
+  requestedById String?
+  counts        Json     @default("{}")
+  erasedAt      DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, erasedAt])
+  @@index([subjectHashes], type: Gin)
+  @@map("erasure_records")
+}
+
+/// Workspace deletion with a cooling-off period. Executed by the daily sweep.
+model TenantDeletionRequest {
+  id            String    @id @default(cuid())
+  tenantId      String
+  requestedById String?
+  requestedByEmail String
+  reason        String?
+  scheduledFor  DateTime
+  canceledAt    DateTime?
+  canceledById  String?
+  executedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([scheduledFor])
+  @@map("tenant_deletion_requests")
+}
+
+/// Issued when a workspace is deleted (platform; outlives the tenant).
+model DeletionCertificate {
+  id             String   @id @default(cuid())
+  /// `DC-2026-000123`
+  number         String   @unique
+  tenantId       String
+  tenantName     String
+  tenantSlug     String
+  requestedAt    DateTime
+  requestedBy    String
+  executedAt     DateTime @default(now())
+  /// Rows removed per table and files removed per storage prefix.
+  counts         Json     @default("{}")
+  /// What was kept and why (tax invoices).
+  retained       Json     @default("{}")
+  /// SHA-256 of the certificate document, so a copy can be verified.
+  sha256         String
+
+  @@index([tenantId])
+  @@map("deletion_certificates")
+}
+
+/// Tax invoices of a deleted workspace, kept for the statutory period (platform).
+model RetainedInvoice {
+  id               String   @id @default(cuid())
+  originalId       String   @unique
+  number           String   @unique
+  tenantId         String
+  issuedAt         DateTime
+  data             Json
+  pdfKey           String?
+  retainUntil      DateTime
+  createdAt        DateTime @default(now())
+
+  @@index([tenantId])
+  @@map("retained_invoices")
+}
+

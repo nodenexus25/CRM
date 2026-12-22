@@ -285,3 +285,53 @@ Module 6 measures the end-to-end effect against the p95 targets.
 - Tours are steps over stable `data-tour` anchors (sidebar, search, help). Deeper in-page tours (pipeline board, submission builder) are left to the help centre articles in Module 8.
 - Migration presets map the columns that have a TalentFlow field. Vendor-specific extras (custom fields, owner names, activity history) need the assisted migration.
 
+## Module 4 — Account security & compliance (2026-12-23)
+
+### What shipped
+
+- **Two-factor sign-in (TOTP).** Enrol from *Sign-in & security* (`/settings/security`): QR code (rendered in the browser from the `otpauth://` URI) or the key by hand, confirm with a code, then ten recovery codes shown once (copy / download).
+  - RFC 6238 SHA-1, 6 digits, ±30 s. A used step is recorded, so a code cannot be replayed. The secret is AES-256-GCM encrypted; recovery codes are stored hashed and burned on use. Regenerating codes and turning 2FA off both need a current code (and the password, to turn it off).
+  - Sign-in becomes password → challenge → code (or recovery code). The challenge is a single-use Redis token (5 min, 5 attempts). "Don't ask again on this device" sets an `httpOnly` trusted-device cookie for `TRUSTED_DEVICE_DAYS`; remembered devices are listed and can be forgotten.
+- **Sessions.** Every signed-in device with browser, IP, sign-in method and last activity; sign out one, or everywhere else. Revocation is immediate (a Redis revocation mark checked by the JWT guard), not at access-token expiry. Changing the password signs out the other sessions and keeps the current one; a reset signs out all of them. Admins can sign a member out and reset a member's 2FA (404 for anyone outside the workspace).
+- **Workspace security policy** (`/settings/security-policy`, `tenant:manage_settings`):
+  - require 2FA for everyone (members are sent to set it up; the admin must have it first);
+  - IP allowlist, IPv4/IPv6 CIDR (a save that would lock the admin out is refused; their current IP is shown);
+  - minimum password length, breached-password refusal (HIBP k-anonymity), password expiry, maximum session age;
+  - candidate retention (months) and audit retention (days; the plan sets the ceiling);
+  - SSO settings for SAML 2.0 / OIDC with our service-provider URLs. **The SSO sign-in flow itself is not built** (`available: false`; enforcing it is refused) — see Known limitations.
+  - A 403 `TWO_FACTOR_SETUP_REQUIRED` / `PASSWORD_EXPIRED` from anywhere sends the member to the screen that fixes it (`<SecurityGate>`).
+- **Data & privacy** (`/settings/data`):
+  - full workspace export (zip of JSON Lines + CSV per table, resume and attachment files, README; built by the `compliance` worker, emailed, 7-day signed download);
+  - audit log as CSV for a date range;
+  - erasure records;
+  - workspace deletion: typed name + password, `WORKSPACE_DELETION_COOLING_DAYS` (7) during which any admin can cancel, every admin emailed.
+- **Candidate rights** on the candidate profile: *Export data* (a zip of everything held, for an access request) and *Erase* (typed name + reason). Erasure anonymises in place, so placements and figures survive, and leaves an erasure record with keyed hashes of the email/phone instead of the data.
+- **Nightly compliance sweep** (01:45 IST): due workspace deletions (also unpaid workspaces the billing lifecycle scheduled), retention erasure of inactive candidates, audit purge, export expiry.
+- **Workspace deletion** keeps the tax invoices in `retained_invoices` (8 years), deletes every row and file, and issues a certificate (`DC-2026-000123`, SHA-256) that anyone can verify at `/deletion-certificates/{number}`.
+- **Public `/security` page**, linked from the marketing header and footer. It only states what the code does.
+- `docs/SECURITY.md` §4 (authentication and sessions) and §9 (compliance) are complete. §3 lists the new `asSystem` call sites, plus `entitlements/overrides.service.ts` `toItems` from Module 1, which had been missed.
+- **Schema** (`20261225090000_phase5_security`):
+  - `refresh_tokens.lastUsedAt` / `authMethod`, `users.passwordChangedAt`;
+  - tenant tables `user_two_factors`, `trusted_devices`, `tenant_security_policies`, `data_export_jobs`, `erasure_records`, `tenant_deletion_requests` (all in `TENANT_MODELS` and `rls.sql`);
+  - platform tables `deletion_certificates`, `retained_invoices`.
+- New env: `SECURITY_ENCRYPTION_KEY` (required in production), `HIBP_ENABLED`, `HIBP_TIMEOUT_MS`, `TRUSTED_DEVICE_DAYS`, `WORKSPACE_DELETION_COOLING_DAYS`, `INVOICE_RETENTION_YEARS`.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit: `security-primitives.spec.ts` (20: the six RFC 6238 Appendix B SHA-1 vectors, base32, drift and replay, otpauth URI, recovery codes; AES-GCM round-trip / tamper / wrong key; keyed hashes; IP allowlist v4/v6/mapped/invalid; HIBP range parsing with a stubbed `fetch`; export CSV quoting and formula defusing) | ✅ 20/20 |
+| typecheck / lint / unit | ✅ 5/5 · 0 errors · 130/130 (18 suites) |
+| `pnpm build` | ✅ 3/3 — `/settings/security`, `/settings/security-policy`, `/settings/data`, `/security`, `/deletion-certificates/[number]` built |
+| `test/security.e2e-spec.ts` (17 tests: enrol + challenge + replay refused + single-use challenge; recovery code once; trusted device; disable needs password + code; sessions list/revoke with immediate 401; admin sign-out + cross-tenant 404 + viewer 403; policy admin-only, self-lockout, 2FA-first, SSO refusal, isolation; IP allowlist at request and login; required 2FA gate; password expiry + min length + current session kept; candidate export + 403/404; erasure in place + record + no PII + second erase refused + cross-tenant; retention sweep + audit purge + isolation; workspace export via the worker + download + 409 + cross-tenant; audit CSV; deletion: name/password checks, 409, cancel, cooling period, execution, retained invoice, public certificate, beta untouched; deletion scoped per workspace) | ⏳ written, **not yet run** (Docker not running) |
+| Playwright `security.spec.ts`: signup → enrol 2FA from the QR key → recovery codes → sign in again with a code → data & privacy export → public `/security` | ⏳ written, not yet run |
+| `[ext]` encryption key in the secrets manager, outbound HIBP, `trust proxy`, sweep alerting | LAUNCH-CHECKLIST.md §Account security & compliance |
+
+### Known limitations
+
+- **SSO is settings only.** SAML/OIDC metadata is stored and our endpoints are shown, but there is no sign-in flow; enforcing SSO is refused with a clear message. It ships with the first Enterprise customer that needs it.
+- The workspace export holds the zip in memory while it is built (files are capped at 250 MB, the rest listed). Very large workspaces need a streamed zip; this is tracked for Phase 6.
+- Erasure hashes are recorded, but imports do not yet warn when an erased person is re-added (`ErasureService.wasErased` exists; wiring it in is Phase 6).
+- `retained_invoices` are not purged after `retainUntil` yet. The first rows expire in 2034; the purge is tracked for Phase 6.
+- Super admin 2FA, separate login and IP rules belong to Module 5. Impersonating staff are exempt from workspace 2FA/IP/expiry rules.
+

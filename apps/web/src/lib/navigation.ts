@@ -24,6 +24,8 @@ import {
   UserRound,
   UsersRound,
   CreditCard,
+  DatabaseBackup,
+  LockKeyhole,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -183,6 +185,20 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         ],
       },
       { label: 'Workspace', href: '/settings/workspace', icon: Settings2, permissions: ['tenant:read'] },
+      {
+        label: 'Security policy',
+        href: '/settings/security-policy',
+        icon: LockKeyhole,
+        permissions: ['tenant:manage_settings'],
+        phase: 5,
+      },
+      {
+        label: 'Data & privacy',
+        href: '/settings/data',
+        icon: DatabaseBackup,
+        permissions: ['tenant:manage_settings', 'audit:read', 'tenant:delete'],
+        phase: 5,
+      },
       {
         label: 'Plan & billing',
         href: '/settings/billing',

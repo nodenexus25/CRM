@@ -22,7 +22,8 @@ export type MailTemplate =
   | 'report-delivery'
   | 'export-ready'
   | 'billing-notice'
-  | 'support-ticket';
+  | 'support-ticket'
+  | 'account-notice';
 
 export interface MailAttachment {
   filename: string;

@@ -86,6 +86,15 @@ export const envSchema = z
     BILLING_INVOICE_PREFIX: z.string().trim().regex(/^[A-Z0-9]{1,6}$/, 'BILLING_INVOICE_PREFIX: 1–6 capitals/digits').optional(),
     BILLING_SELLER_STATE_CODE: z.string().trim().regex(/^\d{2}$/, 'BILLING_SELLER_STATE_CODE: two-digit GST state code').optional(),
 
+    // Account security & compliance (Phase 5 / Module 4)
+    /** 32-byte key (hex or base64) for TOTP secrets and SSO secrets at rest; derived from JWT_ACCESS_SECRET when unset (not in production). */
+    SECURITY_ENCRYPTION_KEY: z.string().trim().optional(),
+    HIBP_ENABLED: z.enum(['true', 'false']).default('true'),
+    HIBP_TIMEOUT_MS: z.coerce.number().int().min(100).max(10_000).default(2000),
+    TRUSTED_DEVICE_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+    WORKSPACE_DELETION_COOLING_DAYS: z.coerce.number().int().min(0).max(90).default(7),
+    INVOICE_RETENTION_YEARS: z.coerce.number().int().min(1).max(20).default(8),
+
     // Onboarding & support (Phase 5 / Module 3)
     BLOCKED_SIGNUP_DOMAINS: z.string().trim().default(''),
     ALLOW_DISPOSABLE_EMAIL: z.enum(['true', 'false']).default('false'),
@@ -111,6 +120,9 @@ export const envSchema = z
           message: `${key} still contains the development placeholder — set a real secret in production`,
         });
       }
+    }
+    if (!env.SECURITY_ENCRYPTION_KEY) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['SECURITY_ENCRYPTION_KEY'], message: 'SECURITY_ENCRYPTION_KEY is required in production (32 random bytes, hex or base64)' });
     }
     if (env.BILLING_FAKE_ENABLED === 'true') {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['BILLING_FAKE_ENABLED'], message: 'The fake payment provider cannot run in production' });

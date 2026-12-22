@@ -18,6 +18,7 @@ import { formatDate, getInitials } from '@talentflow/ui';
 
 import { CandidateDetailTabs } from '@/components/candidates/candidate-detail-tabs';
 import { CandidateForm } from '@/components/candidates/candidate-form';
+import { CandidatePrivacyActions } from '@/components/candidates/candidate-privacy-actions';
 import { ComposeEmailDialog } from '@/components/email/compose-email-dialog';
 import { PageHeader } from '@/components/shell/page-header';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -188,6 +189,8 @@ function CandidateHeaderActions({ candidate }: { candidate: CandidateDetail }) {
           </DialogContent>
         </Dialog>
       ) : null}
+
+      <CandidatePrivacyActions candidate={candidate} />
 
       {canDelete ? (
         <ConfirmDialog

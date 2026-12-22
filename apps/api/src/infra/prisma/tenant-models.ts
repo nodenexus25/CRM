@@ -105,6 +105,13 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   // Onboarding & support (Phase 5 / Module 3)
   'SampleRecord',
   'SupportTicket',
+  // Account security & compliance (Phase 5 / Module 4)
+  'UserTwoFactor',
+  'TrustedDevice',
+  'TenantSecurityPolicy',
+  'DataExportJob',
+  'ErasureRecord',
+  'TenantDeletionRequest',
 ]);
 
 /**
@@ -127,6 +134,9 @@ export const PLATFORM_MODELS: ReadonlySet<string> = new Set([
   'BillingWebhookEvent',
   'BillingDrift',
   'InvoiceNumberSequence',
+  // Compliance (Phase 5 / Module 4): outlive the deleted workspace.
+  'DeletionCertificate',
+  'RetainedInvoice',
 ]);
 
 /**

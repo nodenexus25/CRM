@@ -56,6 +56,19 @@ export class AuthCookieService {
     return token;
   }
 
+  /**
+   * "Remember this device" (Phase 5 / Module 4): an opaque, httpOnly token
+   * that lets this browser skip the second factor until it expires. Signing
+   * out keeps it on purpose; Settings → Security revokes it.
+   */
+  issueTrustedDevice(response: Response, token: string, expiresAt: Date): void {
+    const cookie = this.config.get('cookie', { infer: true });
+    setCookie(response, TRUSTED_DEVICE_COOKIE, token, {
+      ...baseCookieOptions(cookie),
+      maxAge: Math.max(0, expiresAt.getTime() - Date.now()),
+    });
+  }
+
   clear(response: Response): void {
     const cookie = this.config.get('cookie', { infer: true });
     const base = baseCookieOptions(cookie);
@@ -65,6 +78,8 @@ export class AuthCookieService {
     clearCookie(response, cookie.csrfName, base);
   }
 }
+
+export const TRUSTED_DEVICE_COOKIE = 'tf_td';
 
 /** `"30d"` → milliseconds. Falls back to 30 days. */
 function parseMs(value: string): number {

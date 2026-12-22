@@ -43,4 +43,8 @@ export interface AuthenticatedUser {
   isImpersonating: boolean;
   roles: SessionRole[];
   permissions: readonly string[];
+  /** Phase 5 / Module 4: what the security gate in `JwtAuthGuard` needs. */
+  twoFactorEnabled?: boolean;
+  /** When the password was last set (falls back to the account creation date). */
+  passwordSetAt?: Date | null;
 }

@@ -289,4 +289,17 @@ export const queryKeys = {
     all: ['support'] as const,
     tickets: ['support', 'tickets'] as const,
   },
+  security: {
+    all: ['security'] as const,
+    twoFactor: ['security', '2fa'] as const,
+    sessions: ['security', 'sessions'] as const,
+    trustedDevices: ['security', 'trusted-devices'] as const,
+    policy: ['security', 'policy'] as const,
+  },
+  compliance: {
+    all: ['compliance'] as const,
+    exports: ['compliance', 'exports'] as const,
+    erasures: ['compliance', 'erasures'] as const,
+    deletion: ['compliance', 'deletion'] as const,
+  },
 } as const;

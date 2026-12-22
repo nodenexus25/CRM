@@ -39,6 +39,8 @@ import { ClientsModule } from '@/modules/clients/clients.module';
 import { EmailModule } from '@/modules/email/email.module';
 import { BillingModule } from '@/modules/billing/billing.module';
 import { OnboardingModule } from '@/modules/onboarding/onboarding.module';
+import { ComplianceModule } from '@/modules/compliance/compliance.module';
+import { SecurityModule } from '@/modules/security/security.module';
 import { EntitlementsModule } from '@/modules/entitlements/entitlements.module';
 import { HealthModule } from '@/modules/health/health.module';
 import { ImportsModule } from '@/modules/imports/imports.module';
@@ -134,6 +136,8 @@ import { UsersModule } from '@/modules/users/users.module';
     EntitlementsModule,
     BillingModule,
     OnboardingModule,
+    SecurityModule,
+    ComplianceModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

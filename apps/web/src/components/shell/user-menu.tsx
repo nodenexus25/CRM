@@ -1,6 +1,6 @@
 'use client';
 
-import { LogOut, Settings2, ShieldCheck, UserRound } from 'lucide-react';
+import { LockKeyhole, LogOut, Settings2, ShieldCheck, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -73,6 +73,13 @@ export function UserMenu() {
           <Link href="/settings/profile">
             <UserRound aria-hidden="true" />
             Your profile
+          </Link>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem asChild>
+          <Link href="/settings/security">
+            <LockKeyhole aria-hidden="true" />
+            Sign-in &amp; security
           </Link>
         </DropdownMenuItem>
 

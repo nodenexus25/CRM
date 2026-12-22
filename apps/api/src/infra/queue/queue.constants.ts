@@ -15,6 +15,7 @@ export const QUEUE_NAMES = {
   reports: 'reports',
   goals: 'goals',
   billing: 'billing',
+  compliance: 'compliance',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -108,3 +109,8 @@ export type ReportsJob =
  * reconciliation against the providers.
  */
 export type BillingJob = { kind: 'webhook'; eventId: string } | { kind: 'lifecycle' } | { kind: 'reconcile' };
+
+/** Phase 5 / Module 4: data exports and the daily retention / deletion sweep. */
+export type ComplianceJob =
+  | { kind: 'workspace-export'; exportId: string; tenantId: string }
+  | { kind: 'sweep' };

@@ -16,6 +16,8 @@ import {
   type AuthTokens,
   type LoginRequest,
   isReservedSlug,
+  type LoginChallenge,
+  type LoginTwoFactorRequest,
   type PasswordStrength,
   type PublicWorkspace,
   type SessionTenant,
@@ -25,7 +27,9 @@ import {
 import {
   ConflictError,
   EmailNotVerifiedError,
+  IpNotAllowedError,
   NotFoundError,
+  TwoFactorInvalidError,
   ForbiddenError,
   InvalidCredentialsError,
   TokenExpiredError,
@@ -43,6 +47,14 @@ import { PrismaService } from '@/infra/prisma/prisma.service';
 import { EmailQueueService } from '@/infra/queue/email-queue.service';
 import type { AppConfig } from '@/config/configuration';
 import { RbacService } from '@/modules/rbac/rbac.service';
+import { sha256Hex } from '@/modules/security/crypto.util';
+import { ipAllowed } from '@/modules/security/ip-allowlist';
+import { PasswordPolicyService } from '@/modules/security/password-policy.service';
+import { SecurityPolicyService } from '@/modules/security/security-policy.service';
+import { SessionsService } from '@/modules/security/sessions.service';
+import { TwoFactorService } from '@/modules/security/two-factor.service';
+import { describeUserAgent } from '@/modules/security/user-agent';
+import { RedisService } from '@/infra/redis/redis.service';
 
 import { PasswordService } from './password.service';
 import { SessionService, type TenantWithPlan } from './session.service';
@@ -61,6 +73,30 @@ export interface AuthResult {
 }
 
 export interface LoginMeta {
+  ip?: string;
+  userAgent?: string;
+  /** The `tf_td` cookie: skips the second factor on a remembered device. */
+  trustedDeviceToken?: string;
+}
+
+/** `POST /auth/login` when the account has 2FA and the device is not remembered. */
+export interface LoginChallengeResult {
+  challenge: LoginChallenge;
+}
+
+/** A completed second factor; `trustedDeviceToken` is set when "remember this device" was ticked. */
+export interface TwoFactorLoginResult extends AuthResult {
+  trustedDevice?: { token: string; expiresAt: Date };
+}
+
+const CHALLENGE_TTL_SECONDS = 300;
+const CHALLENGE_MAX_ATTEMPTS = 5;
+const challengeKey = (token: string) => `auth:2fa-challenge:${sha256Hex(token)}`;
+
+interface StoredChallenge {
+  userId: string;
+  tenantId: string;
+  attempts: number;
   ip?: string;
   userAgent?: string;
 }
@@ -94,6 +130,11 @@ export class AuthService {
     private readonly mail: EmailQueueService,
     private readonly audit: AuditService,
     private readonly config: ConfigService<AppConfig, true>,
+    private readonly passwordPolicy: PasswordPolicyService,
+    private readonly policies: SecurityPolicyService,
+    private readonly twoFactor: TwoFactorService,
+    private readonly sessions: SessionsService,
+    private readonly redis: RedisService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -112,6 +153,10 @@ export class AuthService {
         { path: 'workspaceSlug', message: 'That workspace URL is reserved', code: 'reserved_slug' },
       ]);
     }
+    await this.passwordPolicy.assertAcceptable(input.password, {
+      email: input.email,
+      names: [input.firstName, input.lastName, input.companyName],
+    });
     const slug = await this.reserveSlug(input.workspaceSlug ?? slugify(input.companyName));
 
     const plan = await this.prisma.client.plan.findUnique({
@@ -165,6 +210,7 @@ export class AuthService {
           timezone: input.timezone,
           status: 'ACTIVE',
           passwordHash,
+          passwordChangedAt: new Date(),
         },
         include: { userRoles: { include: { role: true } } },
       });
@@ -222,7 +268,7 @@ export class AuthService {
   // Login
   // ---------------------------------------------------------------------------
 
-  async login(input: LoginRequest, meta: LoginMeta): Promise<AuthResult> {
+  async login(input: LoginRequest, meta: LoginMeta): Promise<AuthResult | LoginChallengeResult> {
     const candidates = await this.prisma.asSystem(() =>
       this.prisma.client.user.findMany({
         where: { email: input.email, deletedAt: null },
@@ -273,13 +319,25 @@ export class AuthService {
       await this.assertCanSignIn(user);
 
       const tenant = await this.session.requireActiveTenant(user.tenantId);
-      const result = await this.issueSession(user, tenant, { meta });
+      await this.assertNetworkAllowed(user, meta);
+
+      // Second factor, unless this browser was remembered after one.
+      let authMethod = 'password';
+      if (await this.twoFactor.isEnabled(user.id)) {
+        if (await this.consumeTrustedDevice(user.id, meta.trustedDeviceToken)) {
+          authMethod = 'trusted-device';
+        } else {
+          return { challenge: await this.createChallenge(user.id, user.tenantId, meta) };
+        }
+      }
+
+      const result = await this.issueSession(user, tenant, { meta, authMethod });
 
       await this.audit.record({
         action: 'LOGIN',
         entity: 'User',
         entityId: user.id,
-        description: `${user.email} signed in`,
+        description: `${user.email} signed in${authMethod === 'trusted-device' ? ' (remembered device)' : ''}`,
         actorId: user.id,
         actorEmail: user.email,
         actorName: `${user.firstName} ${user.lastName}`.trim(),
@@ -287,6 +345,110 @@ export class AuthService {
 
       return result;
     });
+  }
+
+  /** Second step of a 2FA sign-in: the code (or a recovery code) for a challenge. */
+  async loginTwoFactor(input: LoginTwoFactorRequest, meta: LoginMeta): Promise<TwoFactorLoginResult> {
+    const key = challengeKey(input.challengeToken);
+    const raw = await this.redis.client.get(key);
+    if (!raw) throw new TwoFactorInvalidError('This sign-in has expired. Enter your email and password again.');
+    const challenge = JSON.parse(raw) as StoredChallenge;
+
+    challenge.attempts += 1;
+    if (challenge.attempts > CHALLENGE_MAX_ATTEMPTS) {
+      await this.redis.client.del(key);
+      throw new TwoFactorInvalidError('Too many wrong codes. Enter your email and password again.');
+    }
+    await this.redis.client.set(key, JSON.stringify(challenge), 'KEEPTTL');
+
+    return requestContext.runInTenant(challenge.tenantId, async () => {
+      let method: 'totp' | 'recovery';
+      try {
+        method = await this.twoFactor.verifyForLogin(challenge.userId, input);
+      } catch (error) {
+        await this.audit.record({
+          action: 'LOGIN_FAILED',
+          entity: 'User',
+          entityId: challenge.userId,
+          description: 'Wrong two-factor code',
+        });
+        throw error;
+      }
+      await this.redis.client.del(key);
+
+      const user = await this.session.loadUserWithRoles(challenge.userId);
+      if (!user) throw new UnauthorizedError('Your session is no longer valid. Sign in again.');
+      await this.assertCanSignIn(user);
+      const tenant = await this.session.requireActiveTenant(user.tenantId);
+      await this.assertNetworkAllowed(user, meta);
+
+      const result: TwoFactorLoginResult = await this.issueSession(user, tenant, {
+        meta,
+        authMethod: method === 'totp' ? 'password+totp' : 'password+recovery',
+      });
+      if (input.rememberDevice) {
+        result.trustedDevice = await this.rememberDevice(user.id, user.tenantId, meta);
+      }
+
+      await this.audit.record({
+        action: 'LOGIN',
+        entity: 'User',
+        entityId: user.id,
+        description: `${user.email} signed in with ${method === 'totp' ? 'an authenticator code' : 'a recovery code'}`,
+        actorId: user.id,
+        actorEmail: user.email,
+        actorName: `${user.firstName} ${user.lastName}`.trim(),
+      });
+      return result;
+    });
+  }
+
+  private async createChallenge(userId: string, tenantId: string, meta: LoginMeta): Promise<LoginChallenge> {
+    const token = generateOpaqueToken();
+    const stored: StoredChallenge = { userId, tenantId, attempts: 0, ip: meta.ip, userAgent: meta.userAgent };
+    await this.redis.client.set(challengeKey(token), JSON.stringify(stored), 'EX', CHALLENGE_TTL_SECONDS);
+    return { twoFactorRequired: true, challengeToken: token, expiresIn: CHALLENGE_TTL_SECONDS };
+  }
+
+  private async rememberDevice(userId: string, tenantId: string, meta: LoginMeta): Promise<{ token: string; expiresAt: Date }> {
+    const days = this.config.get('security', { infer: true }).trustedDeviceDays;
+    const token = generateOpaqueToken();
+    const expiresAt = new Date(Date.now() + days * 86_400_000);
+    await this.prisma.client.trustedDevice.create({
+      data: {
+        tenantId,
+        userId,
+        tokenHash: hashOpaqueToken(token),
+        label: describeUserAgent(meta.userAgent),
+        ip: meta.ip ?? null,
+        expiresAt,
+      },
+    });
+    return { token, expiresAt };
+  }
+
+  private async consumeTrustedDevice(userId: string, token: string | undefined): Promise<boolean> {
+    if (!token) return false;
+    const device = await this.prisma.client.trustedDevice.findFirst({
+      where: { tokenHash: hashOpaqueToken(token), userId, revokedAt: null, expiresAt: { gt: new Date() } },
+    });
+    if (!device) return false;
+    await this.prisma.client.trustedDevice.update({ where: { id: device.id }, data: { lastUsedAt: new Date() } });
+    return true;
+  }
+
+  /** The workspace IP allowlist, checked at sign-in and on every refresh. */
+  private async assertNetworkAllowed(user: { id: string; tenantId: string; email: string }, meta: LoginMeta): Promise<void> {
+    const policy = await this.policies.get(user.tenantId);
+    const ip = meta.ip ?? requestContext.get()?.ip;
+    if (ipAllowed(policy.ipAllowlist, ip)) return;
+    await this.audit.record({
+      action: 'LOGIN_FAILED',
+      entity: 'User',
+      entityId: user.id,
+      description: `Sign-in from ${ip ?? 'an unknown address'} refused by the IP allowlist`,
+    });
+    throw new IpNotAllowedError();
   }
 
   // ---------------------------------------------------------------------------
@@ -325,10 +487,27 @@ export class AuthService {
       await this.assertCanSignIn(user);
 
       const tenant = await this.session.requireActiveTenant(user.tenantId);
+      await this.assertNetworkAllowed(user, meta);
+
+      // Workspace session max age: counted from the sign-in, not the last refresh.
+      const policy = await this.policies.get(user.tenantId);
+      if (policy.sessionMaxAgeDays) {
+        const first = await this.prisma.client.refreshToken.findFirst({
+          where: { familyId: payload.fid },
+          orderBy: { createdAt: 'asc' },
+          select: { createdAt: true },
+        });
+        if (first && first.createdAt.getTime() + policy.sessionMaxAgeDays * 86_400_000 <= Date.now()) {
+          await this.revokeFamily(payload.fid);
+          throw new UnauthorizedError('Your workspace signs sessions out after a while. Sign in again.');
+        }
+      }
+
       const result = await this.issueSession(user, tenant, {
         familyId: payload.fid,
         replaceTokenId: stored.id,
         meta,
+        authMethod: stored.authMethod ?? undefined,
       });
 
       return result;
@@ -465,14 +644,24 @@ export class AuthService {
       throw new TokenInvalidError();
     }
 
-    const passwordHash = await this.passwords.hash(password);
     const userId = record.userId;
+    const target = await requestContext.runInTenant(record.tenantId, () =>
+      this.prisma.client.user.findFirst({ where: { id: userId }, select: { email: true, firstName: true, lastName: true } }),
+    );
+    await this.passwordPolicy.assertAcceptable(password, {
+      tenantId: record.tenantId,
+      email: target?.email,
+      names: [target?.firstName, target?.lastName],
+    });
+    const passwordHash = await this.passwords.hash(password);
 
     await requestContext.runInTenant(record.tenantId, async () => {
       await this.prisma.client.user.update({
         where: { id: userId },
-        data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null, mustChangePassword: false },
+        data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null, mustChangePassword: false, passwordChangedAt: new Date() },
       });
+      await this.sessions.revokeAll(userId);
+      await this.sessions.revokeAllTrustedDevices(userId);
 
       await this.prisma.client.authToken.update({
         where: { id: record.id },
@@ -507,10 +696,15 @@ export class AuthService {
     return { reset: true };
   }
 
+  /**
+   * Every other session is signed out at once; the one making the change
+   * stays signed in (it just proved the old password).
+   */
   async changePassword(
     userId: string,
     currentPassword: string,
     newPassword: string,
+    currentSessionId: string | null = null,
   ): Promise<{ changed: true }> {
     const user = await this.session.loadUserWithRoles(userId);
     if (!user) {
@@ -525,17 +719,20 @@ export class AuthService {
       throw new InvalidCredentialsError('Your current password is incorrect');
     }
 
+    await this.passwordPolicy.assertAcceptable(newPassword, {
+      tenantId: user.tenantId,
+      email: user.email,
+      names: [user.firstName, user.lastName],
+    });
     const passwordHash = await this.passwords.hash(newPassword);
 
     await this.prisma.client.user.update({
       where: { id: userId },
-      data: { passwordHash, mustChangePassword: false },
+      data: { passwordHash, mustChangePassword: false, passwordChangedAt: new Date() },
     });
-
-    await this.prisma.client.refreshToken.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await this.sessions.revokeOthers(userId, currentSessionId);
+    // A stolen device also stops skipping 2FA.
+    await this.sessions.revokeAllTrustedDevices(userId);
 
     await this.mail.enqueue({
       to: user.email,
@@ -576,8 +773,16 @@ export class AuthService {
       throw new TokenInvalidError();
     }
 
-    const passwordHash = await this.passwords.hash(input.password);
     const userId = record.userId;
+    const invited = await requestContext.runInTenant(record.tenantId, () =>
+      this.prisma.client.user.findFirst({ where: { id: userId }, select: { email: true } }),
+    );
+    await this.passwordPolicy.assertAcceptable(input.password, {
+      tenantId: record.tenantId,
+      email: invited?.email,
+      names: [input.firstName, input.lastName],
+    });
+    const passwordHash = await this.passwords.hash(input.password);
 
     const user = await requestContext.runInTenant(record.tenantId, async () => {
       const updated = await this.prisma.client.user.update({
@@ -586,6 +791,7 @@ export class AuthService {
           firstName: input.firstName,
           lastName: input.lastName,
           passwordHash,
+          passwordChangedAt: new Date(),
           status: 'ACTIVE',
           emailVerifiedAt: new Date(),
         },
@@ -733,7 +939,7 @@ export class AuthService {
   private async issueSession(
     user: UserWithRoles,
     tenant: TenantWithPlan,
-    options: { familyId?: string; replaceTokenId?: string; meta?: LoginMeta },
+    options: { familyId?: string; replaceTokenId?: string; meta?: LoginMeta; authMethod?: string },
   ): Promise<AuthResult> {
     const familyId = options.familyId ?? randomUUID();
     const refreshTokenId = randomUUID();
@@ -762,6 +968,7 @@ export class AuthService {
         expiresAt: refresh.expiresAt,
         ip: options.meta?.ip ?? requestContext.get()?.ip ?? null,
         userAgent: options.meta?.userAgent ?? requestContext.get()?.userAgent ?? null,
+        authMethod: options.authMethod ?? null,
       },
     });
 
@@ -854,6 +1061,8 @@ export class AuthService {
       where: { familyId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    // The access token already issued to this session stops working too.
+    await this.sessions.markRevoked([familyId]);
   }
 
   private async createSystemRoles(tenantId: string): Promise<void> {

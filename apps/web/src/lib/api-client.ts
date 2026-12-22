@@ -14,6 +14,14 @@ const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 /** Window event carrying the `ApiError` of every 402 response. */
 export const UPGRADE_REQUIRED_EVENT = 'tf:upgrade-required';
 
+/**
+ * Window event for a 403 the workspace security policy raised: the member has
+ * to set up 2FA or change an expired password before anything else works.
+ * `<SecurityGate>` sends them to the right settings screen.
+ */
+export const SECURITY_ACTION_EVENT = 'tf:security-action';
+const SECURITY_ACTION_CODES = new Set(['TWO_FACTOR_SETUP_REQUIRED', 'PASSWORD_EXPIRED']);
+
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export type QueryValue =
@@ -177,6 +185,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     // <UpgradePrompt> explains it once, wherever the request came from.
     if (response.status === 402 && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(UPGRADE_REQUIRED_EVENT, { detail: error }));
+    }
+    if (response.status === 403 && SECURITY_ACTION_CODES.has(error.code) && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(SECURITY_ACTION_EVENT, { detail: error }));
     }
     throw error;
   }

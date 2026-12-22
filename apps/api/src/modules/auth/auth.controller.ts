@@ -17,7 +17,10 @@ import {
   switchTenantSchema,
   verifyEmailSchema,
   workspaceSlugParamSchema,
+  loginTwoFactorSchema,
   type AcceptInviteRequest,
+  type LoginChallenge,
+  type LoginTwoFactorRequest,
   type PublicWorkspace,
   type AuthSessionResponse,
   type ChangePasswordRequest,
@@ -34,6 +37,7 @@ import {
 
 import { ActiveTenantId } from '@/common/decorators/active-tenant.decorator';
 import { AllowNoTenant } from '@/common/decorators/allow-no-tenant.decorator';
+import type { AuthenticatedUser } from '@/common/auth/principal';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { Public } from '@/common/decorators/public.decorator';
 import { ZodBody, ZodParam, ZodQuery } from '@/common/decorators/zod.decorator';
@@ -43,9 +47,10 @@ import { AuthRateLimit } from '@/common/http/rate-limit';
 import { requestContext } from '@/common/request-context';
 import type { AppConfig } from '@/config/configuration';
 
-import { AuthCookieService } from './auth.cookies';
+import { AuthCookieService, TRUSTED_DEVICE_COOKIE } from './auth.cookies';
 import { AuthService } from './auth.service';
 import { AllowWhenReadOnly, AllowWhenSuspended } from '@/common/decorators/entitlements.decorator';
+import { AllowDuringSecuritySetup } from '@/common/decorators/security.decorator';
 
 /**
  * Credential and session endpoints.
@@ -56,6 +61,7 @@ import { AllowWhenReadOnly, AllowWhenSuspended } from '@/common/decorators/entit
  */
 @ApiTags('auth')
 // Signing in and out, switching workspace and changing a password work in a read-only workspace.
+@AllowDuringSecuritySetup()
 @AllowWhenReadOnly()
 @AllowWhenSuspended()
 @Controller('auth')
@@ -93,11 +99,37 @@ export class AuthController {
   @ApiOperation({ summary: 'Sign in with email and password' })
   async login(
     @ZodBody(loginSchema) body: LoginRequest,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AuthSessionResponse | LoginChallenge> {
+    const context = requestContext.getOrThrow();
+    const result = await this.auth.login(body, {
+      ip: context.ip,
+      userAgent: context.userAgent,
+      trustedDeviceToken: readCookie(request, TRUSTED_DEVICE_COOKIE) ?? undefined,
+    });
+    // 2FA: no cookies yet — the client posts the code to /auth/login/2fa.
+    if ('challenge' in result) return result.challenge;
+    this.cookies.issue(response, result.tokens);
+    return result.session;
+  }
+
+  @Public()
+  @AllowNoTenant()
+  @AuthRateLimit()
+  @Post('login/2fa')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Second step of a sign-in: an authenticator or recovery code' })
+  async loginTwoFactor(
+    @ZodBody(loginTwoFactorSchema) body: LoginTwoFactorRequest,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthSessionResponse> {
     const context = requestContext.getOrThrow();
-    const result = await this.auth.login(body, { ip: context.ip, userAgent: context.userAgent });
+    const result = await this.auth.loginTwoFactor(body, { ip: context.ip, userAgent: context.userAgent });
     this.cookies.issue(response, result.tokens);
+    if (result.trustedDevice) {
+      this.cookies.issueTrustedDevice(response, result.trustedDevice.token, result.trustedDevice.expiresAt);
+    }
     return result.session;
   }
 
@@ -165,10 +197,10 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Change the signed-in user’s password' })
   changePassword(
-    @CurrentUser('id') userId: string,
+    @CurrentUser() user: AuthenticatedUser,
     @ZodBody(changePasswordSchema) body: ChangePasswordRequest,
   ): Promise<{ changed: true }> {
-    return this.auth.changePassword(userId, body.currentPassword, body.newPassword);
+    return this.auth.changePassword(user.id, body.currentPassword, body.newPassword, user.sessionId);
   }
 
   // ---------------------------------------------------------------------------

@@ -182,6 +182,16 @@ export const ERROR_CODES = {
   FEATURE_NOT_IN_PLAN: 'FEATURE_NOT_IN_PLAN',
   /** 402: trial expired / unpaid: reads and exports only until billing is fixed. */
   WORKSPACE_READ_ONLY: 'WORKSPACE_READ_ONLY',
+  /** 403: the workspace requires 2FA and this user has not enrolled yet. */
+  TWO_FACTOR_SETUP_REQUIRED: 'TWO_FACTOR_SETUP_REQUIRED',
+  /** 401: the second-factor code was wrong, expired or already used. */
+  TWO_FACTOR_INVALID: 'TWO_FACTOR_INVALID',
+  /** 403: the workspace only accepts sign-ins from its IP allowlist. */
+  IP_NOT_ALLOWED: 'IP_NOT_ALLOWED',
+  /** 422: the password appears in a public breach. */
+  PASSWORD_BREACHED: 'PASSWORD_BREACHED',
+  /** 403: the workspace's password max age has passed; change it to continue. */
+  PASSWORD_EXPIRED: 'PASSWORD_EXPIRED',
 } as const;
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 
@@ -192,6 +202,8 @@ export const NEXT_ACTIONS = {
   ACCEPT_INVITE: 'ACCEPT_INVITE',
   UPGRADE_PLAN: 'UPGRADE_PLAN',
   CONTACT_SUPPORT: 'CONTACT_SUPPORT',
+  SETUP_TWO_FACTOR: 'SETUP_TWO_FACTOR',
+  CHANGE_PASSWORD: 'CHANGE_PASSWORD',
 } as const;
 export type NextAction = (typeof NEXT_ACTIONS)[keyof typeof NEXT_ACTIONS];
 

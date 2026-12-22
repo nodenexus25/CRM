@@ -97,6 +97,10 @@ system pool too. There are two audit trails:
 | `modules/report-delivery/exports.service.ts` `process`, `sweep`, `notify` | export worker / expiry sweep across tenants |
 | `modules/report-delivery/report-delivery.service.ts` `sweep`, `deliver` | due-schedule sweep across tenants; delivery bookkeeping from the worker |
 | `modules/tasks/task-reminders.service.ts` `sweep` | reminder sweep across tenants |
+| `modules/entitlements/overrides.service.ts` `toItems` | names the platform staff who granted an override; they belong to the platform workspace, not the customer's |
+| `modules/compliance/retention.service.ts` `sweep` | lists workspaces for the nightly retention run; each one's erasures and purges then run inside `runInTenant` |
+| `modules/compliance/workspace-deletion.service.ts` `executeDue`, `execute` | finds due deletions across tenants, then deletes a whole tenant (the tenant row is a platform table), copies its tax invoices to `retained_invoices` and writes the `deletion_certificates` row — both platform tables that outlive the tenant |
+| `modules/compliance/workspace-deletion.service.ts` `certificate`, `notifyAdmins` | public certificate check by number (no tenant); admin emails for a deletion request read role grants of the ambient tenant only (`tenantId` filter) |
 
 Narrowing candidates: `exports.process`, `report-delivery.deliver` and
 `loadMetricsSettings` already know the tenant id. They can move to `runInTenant` and are
@@ -109,7 +113,17 @@ tracked for Phase 6.
 - CSRF: double-submit token (`tf_csrf` cookie + `x-csrf-token` header) on every mutating request.
 - Signup refuses disposable mailboxes (built-in list + `BLOCKED_SIGNUP_DOMAINS`) and reserved workspace URLs (`RESERVED_SLUGS`: `www`, `app`, `api`, `admin`, `status`…), so a workspace can never shadow a platform host.
 - Workspace URLs (`{slug}.talentflow.app`, or `/w/{slug}` without wildcard DNS) send `workspaceSlug` with the login: only that workspace's account is tried, so the same email in another workspace cannot sign in there. `GET /auth/workspaces/:slug` (public, rate-limited) returns only what the sign-in page shows: name, logo and brand colour. Slugs were already discoverable through `check-slug`, so it reveals nothing new.
-- 2FA (TOTP + recovery codes), session list/revoke, password policy with breached-password check and IP allowlists: Phase 5 Module 4 (§9).
+- **Two-factor (TOTP, RFC 6238).** SHA-1, 6 digits, 30-second steps, ±1 step of clock drift. A matched step is stored (`lastUsedStep`, conditional update), so a code cannot be replayed even inside its window. The secret is encrypted with AES-256-GCM (`SECURITY_ENCRYPTION_KEY`; `v1.iv.tag.ciphertext`). Ten recovery codes, shown once, stored as SHA-256 hashes and burned on use.
+- **Sign-in with 2FA** is two calls: the password returns a challenge (random token, only its hash in Redis, 5 minutes, 5 attempts, single use) and no cookies; `POST /auth/login/2fa` with a code or a recovery code issues the session. The session records `authMethod` (`password+totp`, `password+recovery`).
+- **Remembered devices** ("don't ask again", `TRUSTED_DEVICE_DAYS`): an `httpOnly` `tf_td` cookie holding a random token whose hash is in `trusted_devices`. It only skips the code for that user; resetting or changing the password, an admin 2FA reset or "Forget" revokes it.
+- **Sessions.** Each refresh-token family is a session: device, IP, sign-in method, last activity. Revoking one (or "sign out everywhere else", or an admin "sign out member") revokes its refresh tokens **and** marks the family in Redis (`session:revoked:{sid}`, kept for the access-token lifetime), so the 15-minute access token stops working at once instead of at expiry. Changing the password signs out every other session; a password reset signs out all of them.
+- **Workspace security policy** (`tenant_security_policies`, cached 60 s, `PUT /security/policy`, admins):
+  - *Require 2FA.* Members without it get 403 `TWO_FACTOR_SETUP_REQUIRED` everywhere except their security settings and sign-out (`@AllowDuringSecuritySetup`). The admin switching it on must have 2FA already, and members cannot turn theirs off while it is required.
+  - *IP allowlist* (IPv4/IPv6 CIDR, `node:net` BlockList): checked at password sign-in, at refresh and on every request (403 `IP_NOT_ALLOWED`). A save that would exclude the admin's own address is refused. Behind a proxy the client IP comes from Express `trust proxy` (set per environment in Module 6).
+  - *Passwords:* minimum length (10–128), breached-password refusal (HIBP range API with `Add-Padding`, k-anonymity: only 5 hex characters of the SHA-1 leave the server; fails open after `HIBP_TIMEOUT_MS`), refusal of passwords containing the user's name or email, optional expiry (403 `PASSWORD_EXPIRED` until changed).
+  - *Session lifetime:* sign every session out after N days, however active (checked at refresh from the family's first token).
+  - Impersonating platform staff are exempt from the 2FA, IP and expiry rules (their own controls are Module 5's).
+- **SSO.** SAML 2.0 / OIDC settings can be stored (the OIDC client secret encrypted, write-only) and our service-provider URLs are shown, but the sign-in flow is **not implemented**: `available: false`, and enforcing SSO is refused. It ships with the first Enterprise customer; this paragraph changes when it does.
 
 ## 5. Authorisation
 
@@ -145,9 +159,12 @@ tracked for Phase 6.
 
 ## 9. Compliance features
 
-Phase 5 Module 4 adds the following (this section is updated as they land):
-- tenant data export;
-- candidate export and erasure (DPDP / GDPR);
-- retention policies;
-- workspace deletion with a 7-day cooling-off period and a deletion certificate;
-- audit-log retention by plan and audit export.
+Code: `apps/api/src/modules/compliance/*`. Everything here stays reachable while a workspace is read-only or suspended: leaving with your data must always be possible.
+
+- **Workspace export** (`POST /compliance/exports`, admins): the `compliance` worker builds one zip — every table as JSON Lines and CSV, resume and attachment files up to 250 MB (the rest listed in `files/NOT_INCLUDED.txt`), and a README. Password hashes, token hashes, 2FA secrets, recovery codes and embeddings are never exported. CSV cells starting with `= + - @` are prefixed with `'` so a spreadsheet does not run them. The file is stored under `data-exports/{tenantId}/`, the requester is emailed, downloads are 15-minute signed links, and the sweep deletes it after 7 days. One export at a time per workspace.
+- **Candidate access request** (`POST /compliance/candidates/:id/export`, `candidate:export` + `candidate:view_pii`): profile, contact details, work history, applications, notes, activities, emails, tasks and resume files, as a zip, built on request. Audited.
+- **Candidate erasure** (`POST /compliance/candidates/:id/erase`, `candidate:delete` + `candidate:view_pii`, typed name + reason): DPDP Act 2023 §12 / GDPR Art. 17. In one transaction it deletes contact rows, work history, skills, resumes, notes, activities, emails, tasks, attachments, tags, custom-field values and the search embedding; clears submission documents, client feedback and rejection text on the applications; clears the field-level `changes`/`snapshot` of the audit entries about the candidate and their applications; and turns the candidate into an anonymous "Erased candidate" shell (status `ERASED`, archived), so placements and fee reports keep adding up. Files are deleted from storage after the commit. An `erasure_records` row keeps when, why, by whom and how much — plus HMAC-SHA256 hashes (keyed with `SECURITY_ENCRYPTION_KEY`) of the normalised emails and phones, so a later import can tell the person was erased without the data being kept.
+- **Retention** (nightly `compliance` sweep, 01:45 IST): candidates with no edit, contact, application change or timeline activity for `candidateRetentionMonths` (workspace setting, off by default, 6–240) are erased with source `retention`, 200 per workspace per night. Audit entries older than the plan's retention (Starter 30, Growth 180, Pro 365, Enterprise 730 days) are deleted; a workspace may shorten it, not below 90 days.
+- **Audit export** (`POST /compliance/audit-log/export`, `audit:read`): CSV of the trail for a date range (at most 200 000 rows per file), via a signed link. Audited.
+- **Workspace deletion** (`/compliance/deletion`, `tenant:delete`): typed workspace name + password, not available to impersonating staff or the platform workspace. Every admin is emailed; the workspace keeps working; any admin can cancel during `WORKSPACE_DELETION_COOLING_DAYS` (7). Then the sweep — also for workspaces the billing lifecycle scheduled after a long suspension — (1) copies issued tax invoices to `retained_invoices` for `INVOICE_RETENTION_YEARS` (8; the PDFs under `invoices/` stay), (2) deletes the tenant and every row with it, (3) purges its storage prefixes, (4) writes a `deletion_certificates` row (`DC-2026-000123`: what was removed, what was kept and why, SHA-256 of the certificate document) and emails it. Anyone can verify a certificate at `/deletion-certificates/{number}`. The certificate keeps the workspace name and the requester's email: that is the proof of who asked.
+- **Not yet:** a scheduled purge of `retained_invoices` past `retainUntil` (first rows expire in 2034 — tracked for Phase 6), and import-time warnings using the erasure hashes (the lookup `ErasureService.wasErased` exists; wiring it into imports is Phase 6).

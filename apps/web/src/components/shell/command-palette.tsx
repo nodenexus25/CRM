@@ -14,6 +14,7 @@ import {
   UserPlus,
   UserRound,
   type LucideIcon,
+  ShieldCheck,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -229,6 +230,10 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           <CommandItem value="account profile" onSelect={() => go('/settings/profile')}>
             <UserRound aria-hidden="true" />
             <span>Your profile</span>
+          </CommandItem>
+          <CommandItem value="account security two-factor 2fa sessions" onSelect={() => go('/settings/security')}>
+            <ShieldCheck aria-hidden="true" />
+            <span>Sign-in &amp; security</span>
           </CommandItem>
         </CommandGroup>
       </CommandList>

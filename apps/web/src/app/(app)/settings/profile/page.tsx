@@ -3,6 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, Bell, KeyRound, MailWarning, Save, UserRound } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { Controller, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
@@ -68,6 +69,7 @@ const EMPTY_PASSWORD: PasswordFormValues = {
 export default function ProfileSettingsPage() {
   const { user, tenant, has, refetch } = useSession();
   const queryClient = useQueryClient();
+  const passwordRequired = useSearchParams().get('required') === 'password';
 
   const profileForm = useForm<ProfileFormValues>({
     resolver: zodResolver(profileFormSchema),
@@ -135,6 +137,7 @@ export default function ProfileSettingsPage() {
     onSuccess: () => {
       toast.success('Password changed');
       passwordForm.reset(EMPTY_PASSWORD);
+      if (passwordRequired) window.location.assign('/dashboard');
     },
     onError: (error) => {
       passwordForm.setError('root', {
@@ -164,6 +167,15 @@ export default function ProfileSettingsPage() {
         title="Profile"
         description="Your personal details and sign-in credentials. These are separate from the workspace settings."
       />
+
+      {passwordRequired ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Your workspace asks members to change their password regularly, and yours has expired. Choose a new one
+            below to keep using TalentFlow.
+          </AlertDescription>
+        </Alert>
+      ) : null}
 
       <Card>
         <CardContent className="flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center">
