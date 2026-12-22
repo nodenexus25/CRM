@@ -405,7 +405,8 @@ Module 6 measures the end-to-end effect against the p95 targets.
 |---|---|
 | Unit: `saas-metrics.spec.ts` (8 tests) | ✅ 8/8 |
 | Unit: `platform-rules.spec.ts` (9 tests) | ✅ 9/9 |
-| typecheck / lint / unit / build | see the close-out run below |
+| typecheck / lint / unit | ✅ 5/5 · 0 errors · 147/147 (20 suites) |
+| `pnpm build` | ✅ 3/3 — `/admin`, `/admin/login`, `/admin/tenants`, `/admin/tenants/[id]`, `/admin/flags`, `/admin/queues`, `/admin/billing`, `/admin/deliverability`, `/admin/announcements`, `/admin/maintenance`, `/admin/audit` built |
 | `test/platform.e2e-spec.ts` (16 tests) | ⏳ written, **not yet run** (Docker not running) |
 | Updated `billing`, `entitlements`, `worker-failures` e2e suites (platform session helper) | ⏳ not yet run |
 | Playwright `platform.spec.ts` | ⏳ written, not yet run |
