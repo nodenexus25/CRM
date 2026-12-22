@@ -13,8 +13,9 @@ import { ownerTestUrl, rlsTestUrl, testRedisUrl } from './test-env';
  *   owner, a superuser, nor BYPASSRLS — so Postgres applies the
  *   `tenant_isolation` policies for real.
  *
- * The API under test connects through its own `PrismaService`, wired from
- * `DATABASE_URL` (the owner role) by `setup-e2e.ts`.
+ * The API under test connects through its own `PrismaService`, wired by
+ * `setup-e2e.ts` to the same restricted roles production uses
+ * (`talentflow_app_test` and, for `asSystem()`, `talentflow_system_test`).
  */
 let systemClient: PrismaClient | undefined;
 let rlsClient: PrismaClient | undefined;

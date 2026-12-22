@@ -18,7 +18,10 @@ export const envSchema = z
     ROOT_DOMAIN: z.string().trim().default('talentflow.app'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
 
+    /** Runtime role (`talentflow_app`): DML only, bound by RLS. */
     DATABASE_URL: z.string().trim().min(1, 'DATABASE_URL is required'),
+    /** System role (`talentflow_system`) for audited `asSystem()` paths; falls back to DATABASE_URL outside production. */
+    DATABASE_SYSTEM_URL: z.string().trim().optional(),
     REDIS_URL: z.string().trim().min(1).default('redis://localhost:6380'),
 
     CHROMIUM_EXECUTABLE_PATH: z.string().trim().optional(),
@@ -91,6 +94,13 @@ export const envSchema = z
           message: `${key} still contains the development placeholder — set a real secret in production`,
         });
       }
+    }
+    if (!env.DATABASE_SYSTEM_URL) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['DATABASE_SYSTEM_URL'],
+        message: 'DATABASE_SYSTEM_URL is required in production (the talentflow_system role)',
+      });
     }
     if (!env.COOKIE_SECURE) {
       ctx.addIssue({

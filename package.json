@@ -28,13 +28,30 @@
     "db:seed": "pnpm --filter @talentflow/api prisma:seed",
     "db:seed:load": "pnpm --filter @talentflow/api prisma:seed:load",
     "db:rls": "pnpm --filter @talentflow/api prisma:rls",
+    "db:check-rls": "pnpm --filter @talentflow/api db:check-rls",
+    "db:roles": "pnpm --filter @talentflow/api db:roles",
     "db:reset": "pnpm --filter @talentflow/api prisma:reset",
     "db:studio": "pnpm --filter @talentflow/api prisma:studio",
-    "setup": "pnpm install && pnpm infra:up && pnpm db:migrate && pnpm db:seed && pnpm db:rls"
+    "setup": "pnpm install && pnpm infra:up && pnpm db:roles && pnpm db:deploy && pnpm db:rls && pnpm db:seed"
   },
   "devDependencies": {
     "prettier": "^3.4.2",
     "turbo": "^2.5.8",
     "typescript": "^5.7.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": ">=7.1.1",
+      "postcss@<8.5.18": ">=8.5.18",
+      "multer@<2.5.0": ">=2.5.0",
+      "unzipper@<0.12.5": "^0.12.5",
+      "deepmerge-ts@<8.0.0": "^8.0.0",
+      "effect@<3.22.1": "^3.22.1"
+    },
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-mrhx-c7xc-m3w5"
+      ]
+    }
   }
 }

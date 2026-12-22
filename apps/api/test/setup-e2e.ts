@@ -20,10 +20,19 @@ for (const file of ['../../.env', '.env.local', '.env']) {
   loadEnv({ path: resolve(process.cwd(), file), quiet: true });
 }
 
-import { ownerTestUrl, testRedisUrl } from './utils/test-env';
+import { ownerTestUrl, rlsTestUrl, systemTestUrl, testRedisUrl } from './utils/test-env';
+
+// The API runs exactly as production does: the restricted runtime role (no
+// BYPASSRLS, owns nothing) for requests and jobs, the system role for
+// `asSystem()`. Fixtures and truncation use the owner via `getSystemPrisma()`.
+const ownerUrl = ownerTestUrl();
+const appUrl = rlsTestUrl();
+const systemUrl = systemTestUrl();
 
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL = ownerTestUrl();
+process.env.DATABASE_MIGRATION_URL = ownerUrl;
+process.env.DATABASE_URL = appUrl;
+process.env.DATABASE_SYSTEM_URL = systemUrl;
 process.env.REDIS_URL = testRedisUrl();
 
 // Integration suites fire many requests from one IP; per-route limits are baked

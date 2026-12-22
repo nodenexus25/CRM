@@ -9,50 +9,84 @@ import { withTenancy, type TenantScopedClient } from './tenancy.extension';
 const isDevelopment = (process.env.NODE_ENV ?? 'development') === 'development';
 const isQueryLoggingEnabled = isDevelopment && process.env.PRISMA_LOG === 'true';
 
+function createBaseClient(url: string | undefined): PrismaClient {
+  return new PrismaClient({
+    ...(url ? { datasourceUrl: url } : {}),
+    log: isQueryLoggingEnabled
+      ? [
+          { emit: 'event', level: 'query' },
+          { emit: 'stdout', level: 'warn' },
+          { emit: 'stdout', level: 'error' },
+        ]
+      : [
+          { emit: 'stdout', level: 'warn' },
+          { emit: 'stdout', level: 'error' },
+        ],
+  });
+}
+
 /**
  * Prisma access point for the whole API.
  *
- * - `client` is the tenant-scoped client — use it everywhere in request paths.
- * - `raw` is the unscoped client. Reach for it only when you have already
- *   handled scoping yourself (health checks, migrations, seeding).
- * - `asSystem` temporarily lifts tenant scoping for the wrapped work. It is the
- *   sanctioned escape hatch for cross-tenant operations such as resolving a
- *   login by email before the tenant is known.
+ * Two connection pools, two Postgres roles (docs/SECURITY.md §Database roles):
+ *
+ * - the **app** pool connects as `talentflow_app` (DATABASE_URL): DML only, no
+ *   BYPASSRLS, owns nothing. Every statement in a tenant context runs with
+ *   `app.tenant_id` set in its own transaction, so Row Level Security binds it.
+ * - the **system** pool connects as `talentflow_system` (DATABASE_SYSTEM_URL):
+ *   the `system_access` policy lets it see every tenant. It is only reachable
+ *   through `asSystem()`, whose call sites are listed and justified in SECURITY.md.
+ *
+ * `client` / `raw` resolve per call: inside `asSystem()` they are the system
+ * pool's, everywhere else the app pool's.
  */
 @Injectable()
 export class PrismaService implements OnModuleInit, OnModuleDestroy {
-  /** Tenant-scoped client. All feature code uses this. */
-  readonly client: TenantScopedClient;
-
-  /** Unscoped client, for health checks and tooling. */
-  readonly raw: PrismaClient;
+  private readonly appBase: PrismaClient;
+  private readonly systemBase: PrismaClient;
+  private readonly appClient: TenantScopedClient;
+  private readonly systemClient: TenantScopedClient;
 
   private readonly logger = new Logger(PrismaService.name);
 
   constructor() {
-    this.raw = new PrismaClient({
-      log: isQueryLoggingEnabled
-        ? [
-            { emit: 'event', level: 'query' },
-            { emit: 'stdout', level: 'warn' },
-            { emit: 'stdout', level: 'error' },
-          ]
-        : [
-            { emit: 'stdout', level: 'warn' },
-            { emit: 'stdout', level: 'error' },
-          ],
-    });
+    const appUrl = process.env.DATABASE_URL;
+    let systemUrl = process.env.DATABASE_SYSTEM_URL;
+    if (!systemUrl) {
+      if ((process.env.NODE_ENV ?? 'development') === 'production') {
+        throw new Error('DATABASE_SYSTEM_URL is required in production');
+      }
+      this.logger.warn('DATABASE_SYSTEM_URL is not set; asSystem() shares the DATABASE_URL role.');
+      systemUrl = appUrl;
+    }
 
-    this.client = withTenancy(this.raw);
+    this.appBase = createBaseClient(appUrl);
+    this.systemBase = createBaseClient(systemUrl);
+    this.appClient = withTenancy(this.appBase, { rlsBase: this.appBase, systemBase: this.systemBase });
+    this.systemClient = withTenancy(this.systemBase);
+  }
+
+  /** Tenant-scoped client. All feature code uses this. */
+  get client(): TenantScopedClient {
+    return requestContext.get()?.bypassTenant ? this.systemClient : this.appClient;
+  }
+
+  /**
+   * Unscoped client (no layer-2 rewriting). Inside `asSystem()` it is the system
+   * pool; elsewhere the app pool, which RLS still binds — so a raw query here
+   * outside a tenant transaction returns no tenant rows.
+   */
+  get raw(): PrismaClient {
+    return requestContext.get()?.bypassTenant ? this.systemBase : this.appBase;
   }
 
   async onModuleInit(): Promise<void> {
-    await this.raw.$connect();
+    await Promise.all([this.appBase.$connect(), this.systemBase.$connect()]);
     this.verifyTenantModelCoverage();
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.raw.$disconnect();
+    await Promise.all([this.appBase.$disconnect(), this.systemBase.$disconnect()]);
   }
 
   /**
@@ -99,6 +133,6 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
 
   /** Cheap liveness probe used by the health module. */
   async ping(): Promise<void> {
-    await this.raw.$queryRaw`SELECT 1`;
+    await this.appBase.$queryRaw`SELECT 1`;
   }
 }

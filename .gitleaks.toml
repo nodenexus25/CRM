@@ -1,0 +1,19 @@
+# gitleaks configuration (Phase 5, Module 0).
+# Extends the default rules. The allowlist covers only throwaway local values
+# that are public by design (docker-compose, .env.example, test fixtures).
+title = "talentflow"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Local-only development credentials and recorded test fixtures"
+paths = [
+  '''^\.env\.example$''',
+  '''^docker-compose\.yml$''',
+  '''^docker/initdb/.*\.sql$''',
+  '''^apps/api/test/.*''',
+  '''^apps/api/src/.*\.spec\.ts$''',
+  '''^apps/api/test/fixtures/.*''',
+  '''^pnpm-lock\.yaml$''',
+]

@@ -27,9 +27,13 @@ services:
       - '${POSTGRES_PORT:-5433}:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      # Runs once on a fresh volume: creates `talentflow_test` and the
-      # NOBYPASSRLS `talentflow_app_test` role the RLS suite connects as.
-      # Existing volumes are handled by `pnpm db:test:setup`.
+      # Runs once on a fresh volume: creates `talentflow_test` and the three
+      # application roles (docs/SECURITY.md §2): talentflow_migrator owns the
+      # schema, talentflow_app (DATABASE_URL) is the RLS-bound runtime role and
+      # talentflow_system (DATABASE_SYSTEM_URL) serves asSystem(). The
+      # `talentflow` superuser above is only the bootstrap/admin login
+      # (DATABASE_ADMIN_URL); no service connects with it. Existing volumes:
+      # `pnpm db:roles` and `pnpm --filter @talentflow/api test:db:setup`.
       - ./docker/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U talentflow -d talentflow']

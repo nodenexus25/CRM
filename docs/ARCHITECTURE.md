@@ -149,8 +149,8 @@ Every tenant-owned table carries `tenantId String` with an index. Global (platfo
 **Layer 1 — Request context.** `RequestContextMiddleware` opens an `AsyncLocalStorage`
 store per request holding `{ requestId, tenantId, userId, permissions, ip, userAgent }`.
 
-**Layer 2 — Prisma client extension.** A `$extends({ query: { $allModels: { ... } } })`
-wrapper:
+**Layer 2 — Prisma client extension.** A `$extends({ query: { $allOperations } })`
+wrapper (`tenancy.extension.ts`):
 - injects `tenantId` into `where` for `findMany/findFirst/findUnique/count/aggregate/update*/delete*`
 - injects `tenantId` into `data` for `create/createMany`
 - **throws** `TenantIsolationError` if a tenant-scoped model is queried with no tenant in
@@ -174,24 +174,42 @@ prisma.$extends({
 });
 ```
 
-**Layer 3 — Postgres Row Level Security.** `prisma/rls.sql` enables RLS on every
-tenant-owned table with policy `USING ("tenantId" = current_setting('app.tenant_id', true))`.
-The policy fails closed: when `app.tenant_id` is unset the setting returns `NULL` and no
-row ever matches. `prisma/apply-rls.ts` applies the policies and then reports whether the
-connecting role is actually bound by them (table owner / `BYPASSRLS` / superuser roles are
-**not**).
+**Layer 3 — Postgres Row Level Security (binding since Phase 5).** `prisma/rls.sql` enables
+RLS on every tenant-owned table with two policies:
 
-> **Correction (Phase 4).** Earlier versions of this document said the API sets
-> `app.tenant_id` on every transaction. It does not. The API connects as the role in
-> `DATABASE_URL` (`talentflow`, the table owner), which RLS does not bind, so in the running
-> app **layers 1 and 2 enforce isolation**, together with an explicit `"tenantId"` predicate
-> in every raw SQL statement (metrics facts, rollups, report builder). Layer 3 is real and
-> verified (`apply-rls.ts` checks the restricted `RLS_APP_ROLE`, and the e2e database runs it),
-> but it only binds sessions that connect as that role. The one place the API sets
-> `app.tenant_id` today is the custom report builder (§6b), which runs its compiled SQL in a
-> transaction with `set_config('app.tenant_id', …, true)` and a `statement_timeout`.
-> Switching the API's runtime connection to `RLS_APP_ROLE` (with `set_config` per
-> transaction) is tracked as a Phase 5 hardening item.
+- `tenant_isolation` (all roles): `"tenantId" IS NOT NULL AND "tenantId" = current_setting('app.tenant_id', true)`.
+  It fails closed: with `app.tenant_id` unset, the setting is `NULL` and no row matches.
+- `system_access` (only `talentflow_system`): `USING (true)`, for audited `asSystem()` work.
+
+The API connects with three roles (docs/SECURITY.md §Database roles):
+
+| Role | Env | Used by | Bound by RLS |
+|---|---|---|---|
+| `talentflow_migrator` | `DATABASE_MIGRATION_URL` | migrations, `rls.sql`, seed, test fixtures | no (owner) |
+| `talentflow_app` | `DATABASE_URL` | every request and job | **yes**: DML only, owns nothing, no BYPASSRLS |
+| `talentflow_system` | `DATABASE_SYSTEM_URL` | `prisma.asSystem()` only | by `system_access` (sees all), writes logged by Postgres |
+
+`PrismaService` holds two pools. `client` and `raw` are getters: inside `asSystem()` they
+return the system pool, everywhere else the app pool. On the app pool the tenancy extension
+(top-level `query.$allOperations`) sends every statement made in a tenant context outside a
+transaction as a two-statement batch `[SELECT set_config('app.tenant_id', $1, true), <statement>]`.
+This covers model calls, raw SQL and platform models whose `include` reaches tenant tables.
+`$transaction` is wrapped so interactive transactions set the GUC as their first statement
+and batches get it prepended. Statements already inside a transaction are detected through
+Prisma's `__internalParams.transaction` and pass straight through (pinned by
+`test/database-roles.e2e-spec.ts`). `set_config(..., true)` is transaction-local, so the tenant
+never leaks onto a pooled connection.
+
+Measured cost (`pnpm --filter @talentflow/api db:rls-overhead`, local Docker on Windows): about
+4.3 ms p50 per standalone statement (BEGIN, set_config, query and COMMIT round trips), and nothing
+inside a transaction. On a same-AZ production database the round trip is about 0.3 ms, so this is about 1 ms.
+
+`pnpm db:check-rls` (also in CI) fails when:
+- a model in `TENANT_MODELS` is missing from `rls.sql`;
+- a table with `tenantId` is unclassified;
+- a policy is missing;
+- the runtime role owns anything or can bypass RLS;
+- a raw count without `app.tenant_id` returns rows.
 
 ### 4.3 Tenant resolution
 1. Authenticated `user.tenantId` (default).

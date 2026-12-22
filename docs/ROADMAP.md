@@ -134,17 +134,16 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Background exports (up to 50 000 rows, 7-day links) and scheduled report emails
 - [x] 12-month demo history, load seed and performance check (`perf:check`)
 
-## Phase 5 — SaaS & Billing
-- [ ] Plans (Starter, Growth, Pro, Enterprise) with feature flags + limits (users, jobs, AI credits, storage)
-- [ ] Seat-based subscriptions, 14-day trial
-- [ ] `PaymentProvider` interface → Stripe (global) + Razorpay (India)
-- [ ] Webhooks, invoices, upgrade/downgrade, dunning, workspace lock on non-payment
-- [ ] Tenant settings: profile, branding, users & invites, roles & permissions editor, pipeline stage editor, custom fields editor, email templates, integrations
-- [ ] Super Admin panel: all tenants, MRR, active users, plan usage, impersonate (audited), suspend, feature flags
-- [ ] Public marketing site: landing, pricing, signup
-### Deployment
-- [ ] Multi-stage Dockerfiles for `apps/web` (Next.js standalone) + `apps/api` (NestJS) and `.dockerignore`
-- [ ] CI pipeline: install → typecheck → lint → test → build → image push
+## Phase 5 — SaaS, Billing & Launch
+- [x] Module 0: restricted runtime role (`talentflow_app`), migrator and audited system roles; `app.tenant_id` on every statement; RLS check in CI; `pnpm audit` high/critical cleared; gitleaks
+- [ ] Module 1: versioned plan catalogue (Starter, Growth, Pro, Enterprise), entitlements and limits, usage metering, add-ons, overrides
+- [ ] Module 2: `PaymentProvider` (Razorpay + Stripe), trial → checkout → seats → upgrade/downgrade → cancel, dunning, webhooks, GST invoices, Billing settings
+- [ ] Module 3: self-serve onboarding: signup checks, subdomains, wizard, sample data, checklist, migration presets, tours, help widget
+- [ ] Module 4: account security and compliance: 2FA, sessions, password policy + HIBP, IP allowlist, SSO stub, exports and erasure, retention, workspace deletion
+- [ ] Module 5: super admin: SaaS metrics, tenants, health score, feature flags, queues, dead letters, webhooks, maintenance, announcements, platform audit
+- [ ] Module 6: production infra: Dockerfiles, Terraform (AWS ap-south-1) + single-VPS Compose/Caddy, CI/CD, backups + restore drill, observability, SES, rate limits, k6
+- [ ] Module 7: marketing site (`apps/marketing`): live pricing, comparison pages, demo form, blog/changelog, legal templates, SEO
+- [ ] Module 8: support and launch: help centre, report a problem, branded emails, launch checklist
 
 ## Phase 6 — AI & Integrations
 - [ ] AI candidate→job matching with scores (pgvector embeddings)

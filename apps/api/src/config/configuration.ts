@@ -19,7 +19,7 @@ export interface AppConfig {
   rootDomain: string;
   port: number;
 
-  database: { url: string };
+  database: { url: string; systemUrl: string };
   redis: { url: string };
 
   /** Chromium used for PDF rendering; empty = the browser Playwright installed. */
@@ -114,7 +114,7 @@ export function configuration(): AppConfig {
     rootDomain: env.ROOT_DOMAIN ?? 'talentflow.app',
     port: Number(env.PORT ?? 4000),
 
-    database: { url: env.DATABASE_URL ?? '' },
+    database: { url: env.DATABASE_URL ?? '', systemUrl: env.DATABASE_SYSTEM_URL || env.DATABASE_URL || '' },
     redis: { url: env.REDIS_URL ?? 'redis://localhost:6380' },
 
     pdf: {

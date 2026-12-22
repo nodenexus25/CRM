@@ -8,6 +8,9 @@
 export const TEST_DATABASE = 'talentflow_test';
 export const TEST_ROLE = 'talentflow_app_test';
 export const TEST_ROLE_PASSWORD = 'talentflow_test_pw';
+/** Test twin of `talentflow_system`: the `system_access` policy role used by `asSystem()`. */
+export const TEST_SYSTEM_ROLE = 'talentflow_system_test';
+export const TEST_SYSTEM_ROLE_PASSWORD = 'talentflow_system_test_pw';
 
 /** Redis logical database reserved for tests, so dev queues are untouched. */
 export const TEST_REDIS_DB = 1;
@@ -17,9 +20,10 @@ export function databaseUrlFor(
   database: string,
   options: { user?: string; password?: string } = {},
 ): string {
-  const base = process.env.DATABASE_URL;
+  // The migrator (owner) URL carries the host/port and the owner credentials.
+  const base = process.env.DATABASE_MIGRATION_URL ?? process.env.DATABASE_URL;
   if (!base) {
-    throw new Error('DATABASE_URL is not set — copy .env.example to .env first.');
+    throw new Error('DATABASE_MIGRATION_URL is not set — copy .env.example to .env first.');
   }
 
   const url = new URL(base);
@@ -32,7 +36,7 @@ export function databaseUrlFor(
   return url.toString();
 }
 
-/** Connection string for the owner role — used to seed fixtures and truncate. */
+/** Connection string for the owner (migrator) role — used to seed fixtures and truncate. */
 export function ownerTestUrl(): string {
   return databaseUrlFor(TEST_DATABASE);
 }
@@ -46,6 +50,14 @@ export function rlsTestUrl(): string {
   return databaseUrlFor(TEST_DATABASE, {
     user: TEST_ROLE,
     password: TEST_ROLE_PASSWORD,
+  });
+}
+
+/** Connection string for the system role the API's `asSystem()` pool uses. */
+export function systemTestUrl(): string {
+  return databaseUrlFor(TEST_DATABASE, {
+    user: TEST_SYSTEM_ROLE,
+    password: TEST_SYSTEM_ROLE_PASSWORD,
   });
 }
 
