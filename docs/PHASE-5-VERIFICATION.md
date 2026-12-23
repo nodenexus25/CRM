@@ -565,3 +565,74 @@ The Playwright spec checks the web app's security headers (no `X-Powered-By`). I
 - The restore drill compares row counts, not contents. Contents are covered by `pg_restore --exit-on-error` and the migrations count.
 - `SECURITY_ENCRYPTION_KEY` cannot be rotated in place (OPERATIONS.md §7).
 - Terraform, Docker builds and k6 have not run in this environment. Their first real runs are CI and staging.
+
+## Module 7 — Marketing site & legal (2026-12-23)
+
+### What shipped
+
+- **`apps/marketing`**: a Next.js 15 static export (`output: 'export'`, trailing slashes) for the apex domain. 38 pages, no server. It shares the design tokens (`@talentflow/ui/tokens.css`), the Tailwind preset and the plan, lead and import-preset types with the app.
+  - **Home**, **Features** (every item is shipped behaviour), **Security** (the in-app security statements), **Book a demo**, **Contact sales**, **404**.
+  - **Pricing**, built from the public plan API (`GET /plans`): read at build time (`MARKETING_API_URL`), falling back to the committed `content/plans.snapshot.json` with a build warning, then refetched in the browser, so a catalogue change shows without a rebuild. It has INR/USD and monthly/yearly toggles (currency guessed from the time zone), plan cards, a seat calculator that respects each plan's seat cap, a full limits and features table (Phase 6 entitlements hidden), add-ons, a GST note and an FAQ.
+  - **Switch pages** (`/switch/{spreadsheets,zoho-recruit,ceipal,manatal,jobdiva,bullhorn}/`). The export steps come from `MIGRATION_PRESETS`, so the site and the importer cannot disagree. Each links to the demo form pre-filled with `kind=MIGRATION&from=<system>`.
+  - **Comparisons** (`/compare/<vendor>/`). Competitor rows are cautious and general; each vendor has `reviewed: false` until someone checks them against the vendor's site. Until then the page shows a draft banner, is `noindex` and stays out of the sitemap.
+  - **Blog** (3 MDX posts, RSS at `/blog/feed.xml`), **Changelog** (3 releases) and **Legal**: six MDX templates (Terms, Privacy for DPDP Act 2023 / GDPR, DPA with security annex, Cookies, Acceptable use, Sub-processors), each `status: draft`. Drafts carry a "pending legal review" banner, `noindex` and no sitemap entry, and have `[bracketed]` items to complete. MDX is rendered at build time with GFM tables.
+  - **SEO**: per-page titles, descriptions and canonicals; Open Graph and Twitter cards with a build-time `og.png` (a real extension, so static hosts serve `image/png`); JSON-LD for Organization, SoftwareApplication with offers, FAQPage, HowTo (switch pages) and BlogPosting; `sitemap.xml` of indexable pages only; `robots.txt` that allows crawling only when `MARKETING_INDEXABLE=true`; `/.well-known/security.txt`.
+  - **Consent and analytics**: the site sets no cookies. Plausible (cookieless) is loaded only after "Allow analytics", and is removed again when consent is withdrawn from the footer. The choice is kept, versioned, in localStorage (`tf_consent`). With no `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` there is no banner and no script. First-touch UTM parameters, or the external referrer, are kept in sessionStorage for the visit and sent with the demo form.
+  - **Demo / contact form** → `POST /api/v1/public/demo-requests`: shared zod schema, Turnstile header when configured, a honeypot, the API's field errors shown inline, and friendly 403/429/network messages.
+- **API `MarketingModule`** (`src/modules/marketing`):
+  - `leads` platform table (migration `20261227090000_phase5_marketing`, in `PLATFORM_MODELS`);
+  - public `POST /public/demo-requests` (202), with `@Public`, `@AllowNoTenant`, `@AllowDuringMaintenance`, the auth rate limit and `HumanCheckGuard`. A honeypot hit answers 202 and stores and sends nothing. The disposable/blocked-domain check reuses signup's. A resend from the same email within 10 minutes is the same lead. The IP is kept as a daily-salted hash. Sales gets an email with reply-to set to the requester (`SALES_EMAIL`, default `SUPPORT_EMAIL`), and the requester gets a confirmation;
+  - console `GET/PATCH /admin/leads[/:id]` (`SuperAdminGuard`, audited update): filter by status, kind and text; status and staff notes.
+- **Console → Leads** (`apps/web/src/app/(app)/admin/leads`, `leads-console.tsx`): list, filters, detail drawer, status and notes. Nav entries in the console shell and sidebar.
+- **Deploy**:
+  - `deploy/terraform/marketing.tf` (ecs profile): private versioned S3 bucket, CloudFront with OAC, a us-east-1 ACM certificate for the apex and `www`, a viewer-request function (`/x/` → `/x/index.html`, add the trailing slash, `www` → apex), security headers, 403/404 → `/404.html` with status 404, and Route 53 A/AAAA records. The ec2 profile gets apex records to the host;
+  - `scripts/marketing-publish.sh` (`s3` | `rsync` | `dir`): hashed assets immutable for a year, everything else revalidated, then a CloudFront invalidation;
+  - `deploy.yml` gains a `marketing` job after the rollout: build with the environment's URLs (production only indexable), publish when `MARKETING_BUCKET` is set, and smoke-test `/`, `/pricing/` and `/sitemap.xml`;
+  - `ci.yml` gains a `marketing` job: the static export plus the Playwright suite;
+  - Caddy: cache headers on the apex and `X-Frame-Options`. `WEB_ORIGIN` includes the apex in `compose.prod.yml` and `ecs.tf`.
+- **Config and docs**: `SALES_EMAIL` (API) and the marketing build variables in `.env.example`; local `WEB_ORIGIN` adds `:3001`; turbo caches `out/**` and hashes `NEXT_PUBLIC_*` / `MARKETING_*`. `DEPLOYMENT.md` §9, the `SECURITY.md` asSystem row and bot-protection note, `ARCHITECTURE.md` layout, and the LAUNCH-CHECKLIST → Marketing site & legal section.
+
+### Deviations from the plan
+
+- **No CMS.** Blog, changelog and legal are MDX in the repo, published by a rebuild. That suits a small team; a headless CMS can feed the same pages later.
+- **Comparison pages ship as drafts.** Statements about other vendors go stale and carry legal risk, so they stay unindexed until someone has checked them (LAUNCH-CHECKLIST).
+- **The in-app `(marketing)` group stays** (`app.<domain>/`, `/pricing`, `/security`, deletion certificates). The apex is now served by `apps/marketing`. Redirecting the app's `/` to the apex is a one-line middleware change, left for when the domain is live.
+- **Help centre and "Report a problem"** are Module 8.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit: `leads.service.spec.ts` (stores and normalises, emails sales with reply-to and confirms, honeypot, de-dup, disposable/blocked domains) | ✅ 3/3 |
+| typecheck / lint / unit | ✅ 6/6 · 0 errors · 177/177 (29 suites) |
+| `pnpm build` | ✅ 4/4 (marketing: 38 static pages, snapshot fallback logged; web: 63) |
+| Playwright `apps/marketing/e2e/marketing.spec.ts` against the built export | ✅ 8/8 |
+| `bash -n scripts/marketing-publish.sh`; YAML parse of `ci.yml` and `deploy.yml` | ✅ |
+| `test/marketing.e2e-spec.ts` (3 tests) | ⏳ written, **not yet run** (Docker not running) |
+| Playwright `platform.spec.ts`, Leads step (anonymous demo request → console → qualify with notes) | ⏳ written, not yet run (needs the API and database) |
+| `terraform validate` on `marketing.tf` | ⏳ not available here; the CI `images` job runs fmt + validate |
+| `[ext]` CloudFront/DNS, Turnstile on the apex, Plausible, Search Console, Lighthouse on production, legal review | LAUNCH-CHECKLIST.md §Marketing site & legal |
+
+The Playwright suite builds the export against an API port nothing listens on and a fake analytics host, then serves `out/` the way Caddy does (`scripts/serve-out.mjs`). It covers:
+
+- home hero, calls to action, JSON-LD and the OG image;
+- pricing from the snapshot: INR/USD, monthly/yearly ($29 → $24.17 a month billed yearly), the seat estimate (₹4,396 for 5 users on Starter) and the seat cap;
+- live API prices replacing the snapshot in the browser;
+- the demo form from a switch page: UTM captured on the landing page, `kind=MIGRATION`, the system pre-filled, the exact payload checked, no honeypot value;
+- the API's field errors shown inline with `aria-invalid`;
+- draft legal and comparison pages: banner, `noindex`, left out of the sitemap; robots, RSS and `og.png` content type;
+- analytics only after consent, remembered across reloads, withdrawable;
+- unknown paths answered with the 404 page and status 404.
+
+`test/marketing.e2e-spec.ts` covers:
+
+- an anonymous demo request stored and normalised (country upper-cased, UTM, page, IP hash);
+- a quick resend kept as one lead, the honeypot storing nothing, 422 for disposable domains and invalid fields;
+- `/admin/leads` answering 401 anonymously and 403 to a workspace admin; a platform session listing, filtering by kind and text, qualifying with notes; 404s and 422 for an empty patch.
+
+### Known limitations
+
+- Prices in the static HTML are those of the last build (or the snapshot). Browsers replace them on load; crawlers that do not run JavaScript see the build-time prices.
+- One social card for every page; no per-post images.
+- Old hashed assets are never deleted from the bucket (kept for open tabs). They are small; add a lifecycle rule if that ever matters.
+- Lighthouse has not been run. The pages are static, ship 103–160 kB of first-load JS, and load no web fonts or third-party scripts before consent.

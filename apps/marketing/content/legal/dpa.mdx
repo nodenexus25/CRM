@@ -1,0 +1,59 @@
+---
+title: "Data Processing Agreement"
+description: "How we process the personal data your agency stores in TalentFlow."
+status: "draft"
+updated: "2026-12-23"
+---
+
+This Data Processing Agreement ("DPA") forms part of the [Terms of Service](/legal/terms/) between **[Company legal name]** ("Processor") and the Customer ("Controller" or "Data Fiduciary").
+
+## 1. Scope
+
+1.1 The Processor processes personal data contained in Customer Data only to provide the Service, on the Controller's documented instructions (these Terms, this DPA and the Controller's use of the Service's features).
+
+1.2 **Categories of data subjects:** candidates, client contacts, the Controller's users.
+**Categories of data:** identity and contact details, employment history, education, skills, compensation, résumés and documents, interview notes, communications, and any custom fields the Controller adds.
+**Sensitive data:** the Service is not designed for special-category or sensitive data; the Controller should not store it unless necessary and lawful.
+
+## 2. Processor obligations
+
+The Processor will:
+
+1. process personal data only on documented instructions, and tell the Controller if an instruction appears unlawful;
+2. ensure people with access are bound by confidentiality;
+3. implement the security measures in Annex A;
+4. engage sub-processors only as set out in section 3;
+5. help the Controller answer data subject requests, mainly through the Service's export and erasure features;
+6. notify the Controller without undue delay, and in any case within **[48 hours]**, after becoming aware of a personal data breach affecting Customer Data;
+7. at the Controller's choice, delete or return personal data at the end of the Service, as described in section 5;
+8. make available the information reasonably needed to demonstrate compliance.
+
+## 3. Sub-processors
+
+3.1 The Controller authorises the sub-processors listed on the [sub-processors page](/legal/subprocessors/).
+
+3.2 The Processor will give at least **[30 days']** notice of a new sub-processor. The Controller may object on reasonable data-protection grounds; if the parties cannot resolve it, the Controller may terminate the affected Service.
+
+## 4. International transfers
+
+Customer Data is hosted in **[India, AWS ap-south-1]**. Transfers outside India are made only to sub-processors under contractual safeguards, and, for data subject to the GDPR, under the Standard Contractual Clauses.
+
+## 5. Return and deletion
+
+5.1 The Controller can export all Customer Data at any time.
+
+5.2 When a workspace is deleted, Customer Data is removed after a cooling-off period of **[30 days]** and backups roll off within **[35 days]** after that. A deletion certificate is issued.
+
+## 6. Audits
+
+The Processor will answer reasonable security questionnaires once a year and provide summaries of independent assessments when available. On-site audits are by agreement, at the Controller's cost.
+
+## Annex A — Security measures
+
+- Workspace isolation enforced by PostgreSQL row-level security, under a restricted database role.
+- Encryption in transit (TLS) and encryption of storage and backups at rest **[confirm per hosting profile]**.
+- Argon2id password hashing, optional or enforced two-factor sign-in, IP allowlists, session controls and rate limiting.
+- Least-privilege staff access; staff access to a workspace only through audited impersonation.
+- Per-workspace audit log of sign-ins, changes, exports and support access.
+- Daily encrypted database backups with restore drills.
+- Dependency and secret scanning in CI; vulnerability disclosure at security@talentflow.app.

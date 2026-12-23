@@ -296,3 +296,57 @@ The thresholds fail the run on any of:
 
 `PROFILE=stress` goes to 300 users. Run it against staging seeded with `pnpm db:seed:load`, using
 a user without enforced 2FA. Record the results in `PHASE-5-VERIFICATION.md`.
+
+## 9. Marketing site
+
+`apps/marketing` is a Next.js **static export**: `pnpm --filter @talentflow/marketing build` writes
+plain files to `apps/marketing/out` (every page as `path/index.html`, plus `404.html`,
+`sitemap.xml`, `robots.txt`, `blog/feed.xml` and `og.png`). It needs no server.
+
+Build-time settings (one build per environment):
+
+| Variable | Production value | Notes |
+|---|---|---|
+| `NEXT_PUBLIC_SITE_URL` | `https://<domain>` | canonical URLs, sitemap, Open Graph |
+| `NEXT_PUBLIC_APP_URL` | `https://app.<domain>` | sign-in and signup links |
+| `NEXT_PUBLIC_API_URL` | `https://app.<domain>` | live pricing and the demo form (the API's `WEB_ORIGIN` must include `https://<domain>`) |
+| `MARKETING_API_URL` | `https://app.<domain>` | prices read at build time; if unreachable, `content/plans.snapshot.json` is used and the build logs a warning |
+| `MARKETING_INDEXABLE` | `true` | anything else → `robots.txt` says `Disallow: /` (staging, previews) |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | the widget key | add the apex to the widget's hostnames |
+| `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | `<domain>` or empty | empty = no analytics and no consent banner |
+| `NEXT_PUBLIC_SALES_EMAIL`, `NEXT_PUBLIC_SUPPORT_EMAIL` | inboxes | shown on contact pages |
+
+The pricing page also refetches `GET /plans` in the browser, so a price change in the catalogue
+shows without rebuilding the site. Content (blog, changelog, legal) changes need a rebuild.
+
+**Publishing** (`scripts/marketing-publish.sh`):
+
+- **AWS** (`deploy/terraform/marketing.tf`, ecs profile): a private S3 bucket behind CloudFront
+  with Origin Access Control, a us-east-1 certificate for the apex and `www`, a CloudFront
+  Function that maps `/x/` to `/x/index.html`, adds the trailing slash and sends `www` to the apex,
+  and the 404 page for unknown keys. The deploy workflow's `marketing` job builds and runs
+  `marketing-publish.sh s3 "$MARKETING_BUCKET" "$MARKETING_DISTRIBUTION_ID"` after the app has
+  rolled out, then smoke-tests `/`, `/pricing/` and `/sitemap.xml`. Hashed `_next/static` files are
+  cached for a year; everything else is revalidated on each request, and the distribution is
+  invalidated. The deploy role needs `s3:ListBucket`, `s3:PutObject`, `s3:DeleteObject` on the
+  bucket and `cloudfront:CreateInvalidation` on the distribution.
+- **Single VPS**: Caddy serves `deploy/vps/marketing` (mounted at `/srv/marketing`) on the apex.
+  Build with the production variables (in CI or locally), then
+  `scripts/marketing-publish.sh rsync deploy@<host>:/opt/talentflow/deploy/vps/marketing`. No
+  restart is needed.
+
+**Content workflow:**
+
+- Blog posts: `content/blog/*.mdx` (front matter `title`, `description`, `date`, `author`,
+  optional `draft: true`, hidden unless `MARKETING_SHOW_DRAFTS=true`).
+- Changelog: `content/changelog/*.mdx`, newest first by `date`.
+- Legal: `content/legal/*.mdx` with `status: "draft" | "reviewed"`. Drafts show a banner, are
+  `noindex` and stay out of the sitemap until reviewed (LAUNCH-CHECKLIST §Marketing).
+- Comparisons and switch pages: `src/lib/competitors.ts`; the switch steps come from the import
+  presets in `packages/types/src/onboarding.ts`, so the site and the importer cannot disagree.
+- After changing plan prices: `pnpm --filter @talentflow/marketing plans:snapshot` and commit the
+  snapshot.
+
+**Locally:** `pnpm --filter @talentflow/marketing dev` (port 3001), or build and
+`node apps/marketing/scripts/serve-out.mjs` to see the export exactly as Caddy serves it.
+

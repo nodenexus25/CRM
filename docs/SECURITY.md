@@ -108,6 +108,7 @@ system pool too. There are two audit trails:
 | `modules/platform/maintenance.service.ts` `state`, `set` | the `maintenance` row of `platform_settings` (platform table, read through a 5-second cache by `MaintenanceGuard`) |
 | `modules/platform/announcements.service.ts` | `announcements` is a platform table; the member's own `uiState` is read and written in tenant scope |
 | `modules/platform/platform-audit.service.ts` `list` | the platform audit log: `audit_logs` across workspaces, staff actions by default |
+| `modules/marketing/leads.service.ts` `request`, `list`, `get`, `update` | `leads` is a platform table (marketing-site demo and sales requests belong to no workspace). Written by the public form, read only by `SuperAdminGuard` routes |
 
 Narrowing candidates: `exports.process`, `report-delivery.deliver` and
 `loadMetricsSettings` already know the tenant id. They can move to `runInTenant` and are
@@ -173,7 +174,8 @@ tracked for Phase 6.
   - User, cookie, body, query-string and sensitive-header collection are all off.
   - `beforeSend` runs `scrubEvent`. It replaces any value whose key looks sensitive (password, secret, token, cookie, signature, OTP, recovery code…). It also masks email addresses, `Bearer`/`Basic` credentials and card- or phone-like digit runs in messages, exception values and breadcrumbs.
   - Tags are ids only: request id, tenant id, route.
-- **Bot protection.** Signup and forgot-password require a Cloudflare Turnstile token (`X-Turnstile-Token`, `HumanCheckGuard`) when `TURNSTILE_SECRET_KEY` is set.
+- **Bot protection.** Signup, forgot-password and the marketing site's demo form (`POST /public/demo-requests`) require a Cloudflare Turnstile token (`X-Turnstile-Token`, `HumanCheckGuard`) when `TURNSTILE_SECRET_KEY` is set.
+  - The demo form also has a honeypot field (answered 202, nothing stored or sent), the per-IP auth rate limit, a 10-minute de-duplication per email, and the disposable-domain check. Leads keep a daily-salted hash of the IP, never the address.
   - Verification is server-side, with the client IP, and **fails closed**: if Cloudflare is unreachable the request is refused (403 `HUMAN_CHECK_FAILED`), not let through.
   - The per-IP auth rate limit applies on top.
 - **Edge limits.**

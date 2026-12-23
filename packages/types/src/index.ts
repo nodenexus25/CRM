@@ -46,3 +46,4 @@ export * from './billing';
 export * from './onboarding';
 export * from './security';
 export * from './platform';
+export * from './leads';

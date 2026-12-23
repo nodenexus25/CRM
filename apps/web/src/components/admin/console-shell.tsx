@@ -14,6 +14,7 @@ import { useSession } from '@/providers/session-provider';
 export const CONSOLE_SECTIONS = [
   { href: '/admin', label: 'Overview' },
   { href: '/admin/tenants', label: 'Workspaces' },
+  { href: '/admin/leads', label: 'Leads' },
   { href: '/admin/flags', label: 'Feature flags' },
   { href: '/admin/queues', label: 'Queues' },
   { href: '/admin/failed-jobs', label: 'Failed jobs' },

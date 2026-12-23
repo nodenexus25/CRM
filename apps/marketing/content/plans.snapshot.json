@@ -1,0 +1,247 @@
+{
+  "plans": [
+    {
+      "code": "STARTER",
+      "name": "Starter",
+      "description": "For a solo recruiter or a two-person desk getting off spreadsheets.",
+      "sortOrder": 1,
+      "version": 1,
+      "trialDays": 14,
+      "prices": [
+        {
+          "currency": "INR",
+          "interval": "month",
+          "baseMinor": 199900,
+          "seatMinor": 79900,
+          "includedSeats": 2
+        },
+        {
+          "currency": "INR",
+          "interval": "year",
+          "baseMinor": 1999000,
+          "seatMinor": 799000,
+          "includedSeats": 2
+        },
+        {
+          "currency": "USD",
+          "interval": "month",
+          "baseMinor": 2900,
+          "seatMinor": 1200,
+          "includedSeats": 2
+        },
+        {
+          "currency": "USD",
+          "interval": "year",
+          "baseMinor": 29000,
+          "seatMinor": 12000,
+          "includedSeats": 2
+        }
+      ],
+      "limits": {
+        "seats": 5,
+        "activeJobs": 10,
+        "candidates": 2000,
+        "storageGb": 5,
+        "aiParsesPerMonth": 100,
+        "aiCreditsPerMonth": 200,
+        "emailsPerDay": 200,
+        "scheduledReports": 0,
+        "customDashboards": 0,
+        "apiCallsPerMonth": 0
+      },
+      "features": {
+        "reportBuilder": false,
+        "customDashboards": false,
+        "scheduledReports": false,
+        "clientPortal": false,
+        "deals": false,
+        "commissions": false,
+        "brandedResumes": true,
+        "customFields": true,
+        "sso": false,
+        "prioritySupport": false
+      },
+      "auditRetentionDays": 30
+    },
+    {
+      "code": "GROWTH",
+      "name": "Growth",
+      "description": "For boutique agencies running a full desk with clients and BD.",
+      "sortOrder": 2,
+      "version": 1,
+      "trialDays": 14,
+      "prices": [
+        {
+          "currency": "INR",
+          "interval": "month",
+          "baseMinor": 499900,
+          "seatMinor": 129900,
+          "includedSeats": 3
+        },
+        {
+          "currency": "INR",
+          "interval": "year",
+          "baseMinor": 4999000,
+          "seatMinor": 1299000,
+          "includedSeats": 3
+        },
+        {
+          "currency": "USD",
+          "interval": "month",
+          "baseMinor": 7900,
+          "seatMinor": 2500,
+          "includedSeats": 3
+        },
+        {
+          "currency": "USD",
+          "interval": "year",
+          "baseMinor": 79000,
+          "seatMinor": 25000,
+          "includedSeats": 3
+        }
+      ],
+      "limits": {
+        "seats": 25,
+        "activeJobs": 50,
+        "candidates": 25000,
+        "storageGb": 50,
+        "aiParsesPerMonth": 1000,
+        "aiCreditsPerMonth": 2000,
+        "emailsPerDay": 1000,
+        "scheduledReports": 5,
+        "customDashboards": 5,
+        "apiCallsPerMonth": 10000
+      },
+      "features": {
+        "reportBuilder": true,
+        "customDashboards": true,
+        "scheduledReports": true,
+        "clientPortal": false,
+        "deals": true,
+        "commissions": false,
+        "brandedResumes": true,
+        "customFields": true,
+        "sso": false,
+        "prioritySupport": false
+      },
+      "auditRetentionDays": 180
+    },
+    {
+      "code": "PRO",
+      "name": "Pro",
+      "description": "For multi-desk agencies that live in reports, commissions and client portals.",
+      "sortOrder": 3,
+      "version": 1,
+      "trialDays": 14,
+      "prices": [
+        {
+          "currency": "INR",
+          "interval": "month",
+          "baseMinor": 1299900,
+          "seatMinor": 199900,
+          "includedSeats": 5
+        },
+        {
+          "currency": "INR",
+          "interval": "year",
+          "baseMinor": 12999000,
+          "seatMinor": 1999000,
+          "includedSeats": 5
+        },
+        {
+          "currency": "USD",
+          "interval": "month",
+          "baseMinor": 19900,
+          "seatMinor": 3900,
+          "includedSeats": 5
+        },
+        {
+          "currency": "USD",
+          "interval": "year",
+          "baseMinor": 199000,
+          "seatMinor": 39000,
+          "includedSeats": 5
+        }
+      ],
+      "limits": {
+        "seats": 100,
+        "activeJobs": null,
+        "candidates": 250000,
+        "storageGb": 250,
+        "aiParsesPerMonth": 5000,
+        "aiCreditsPerMonth": 10000,
+        "emailsPerDay": 5000,
+        "scheduledReports": 50,
+        "customDashboards": 50,
+        "apiCallsPerMonth": 100000
+      },
+      "features": {
+        "reportBuilder": true,
+        "customDashboards": true,
+        "scheduledReports": true,
+        "clientPortal": true,
+        "deals": true,
+        "commissions": true,
+        "brandedResumes": true,
+        "customFields": true,
+        "sso": false,
+        "prioritySupport": false
+      },
+      "auditRetentionDays": 365
+    }
+  ],
+  "addOns": [
+    {
+      "code": "AI_PARSES_500",
+      "name": "+500 AI résumé parses",
+      "limitKey": "aiParsesPerMonth",
+      "quantity": 500,
+      "term": "month",
+      "prices": [
+        {
+          "currency": "INR",
+          "amountMinor": 99900
+        },
+        {
+          "currency": "USD",
+          "amountMinor": 1500
+        }
+      ]
+    },
+    {
+      "code": "STORAGE_50GB",
+      "name": "+50 GB storage",
+      "limitKey": "storageGb",
+      "quantity": 50,
+      "term": "recurring",
+      "prices": [
+        {
+          "currency": "INR",
+          "amountMinor": 49900
+        },
+        {
+          "currency": "USD",
+          "amountMinor": 800
+        }
+      ]
+    },
+    {
+      "code": "EMAILS_1000",
+      "name": "+1,000 emails a day",
+      "limitKey": "emailsPerDay",
+      "quantity": 1000,
+      "term": "recurring",
+      "prices": [
+        {
+          "currency": "INR",
+          "amountMinor": 69900
+        },
+        {
+          "currency": "USD",
+          "amountMinor": 1000
+        }
+      ]
+    }
+  ],
+  "annualDiscount": 0.16666666666666666
+}

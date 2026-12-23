@@ -45,7 +45,7 @@ async function nextCode(page: Page, secret: string, lastUsed: number): Promise<{
  * it), signs in with a code, then uses the overview, the workspace directory
  * and maintenance mode. Turns 2FA off again so the seed stays reusable.
  */
-test('platform staff reach the console only through the platform sign-in', async ({ page }) => {
+test('platform staff reach the console only through the platform sign-in', async ({ page, request }) => {
   test.setTimeout(180_000);
 
   // Normal sign-in of the seeded super admin.
@@ -91,6 +91,22 @@ test('platform staff reach the console only through the platform sign-in', async
     await page.getByRole('link', { name: 'Acme Demo Staffing' }).click();
     await expect(page.getByRole('heading', { name: 'Acme Demo Staffing' })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('Usage against the plan')).toBeVisible();
+
+    // Leads (Module 7): a demo request from the marketing site, qualified by staff.
+    const agency = `E2E Lead Agency ${Date.now().toString(36)}`;
+    // Anonymous, like the marketing site (no session cookies).
+    const posted = await request.post('http://localhost:4000/api/v1/public/demo-requests', {
+      data: { kind: 'DEMO', name: 'Priya Raman', email: `lead-${Date.now()}@northstar-talent.example`, company: agency, teamSize: '6-15', page: '/demo/' },
+    });
+    expect(posted.status()).toBe(202);
+    await page.getByRole('navigation', { name: 'Platform console' }).getByRole('link', { name: 'Leads' }).click();
+    await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible();
+    await page.getByRole('button', { name: agency }).click();
+    await page.locator('#lead-status').click();
+    await page.getByRole('option', { name: 'Qualified' }).click();
+    await page.getByLabel('Notes (staff only)').fill('Call booked for Tuesday');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('row', { name: new RegExp(agency) }).getByText('Qualified')).toBeVisible({ timeout: 30_000 });
 
     // Read-only maintenance shows the banner; staff are not blocked; switch it off again.
     await page.goto('/admin/maintenance');

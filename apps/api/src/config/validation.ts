@@ -140,6 +140,8 @@ export const envSchema = z
     BLOCKED_SIGNUP_DOMAINS: z.string().trim().default(''),
     ALLOW_DISPOSABLE_EMAIL: z.enum(['true', 'false']).default('false'),
     SUPPORT_EMAIL: z.string().trim().email().default('support@talentflow.app'),
+    /** Demo and sales requests from the marketing site go here (defaults to SUPPORT_EMAIL). */
+    SALES_EMAIL: z.string().trim().email().optional().or(z.literal('')),
 
     LLM_PROVIDER: z.enum(['openai', 'anthropic', 'regex', 'none']).default('regex'),
     LLM_API_KEY: z.string().trim().optional(),

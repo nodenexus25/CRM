@@ -27,6 +27,7 @@ import {
   DatabaseBackup,
   LockKeyhole,
   Building,
+  Inbox,
   Flag,
   Gauge,
   Layers,
@@ -231,6 +232,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     items: [
       { label: 'Console', href: '/admin', icon: Gauge, superAdminOnly: true },
       { label: 'Workspaces', href: '/admin/tenants', icon: Building, superAdminOnly: true },
+      { label: 'Leads', href: '/admin/leads', icon: Inbox, superAdminOnly: true },
       { label: 'Feature flags', href: '/admin/flags', icon: Flag, superAdminOnly: true },
       { label: 'Queues', href: '/admin/queues', icon: Layers, superAdminOnly: true },
       { label: 'Failed jobs', href: '/admin/failed-jobs', icon: ServerCrash, superAdminOnly: true },

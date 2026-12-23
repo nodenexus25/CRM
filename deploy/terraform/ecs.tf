@@ -22,7 +22,7 @@ locals {
       NODE_ENV                  = "production"
       APP_URL                   = "https://${local.app_domain}"
       API_URL                   = "https://${local.app_domain}"
-      WEB_ORIGIN                = "https://${local.app_domain},https://*.${var.root_domain}"
+      WEB_ORIGIN                = "https://${var.root_domain},https://${local.app_domain},https://*.${var.root_domain}"
       ROOT_DOMAIN               = var.root_domain
       APP_VERSION               = var.image_tag
       COOKIE_DOMAIN             = ".${var.root_domain}"

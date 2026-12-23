@@ -128,7 +128,7 @@ jobs:
           SUBNETS: ${{ vars.ECS_SUBNETS }}
           SECURITY_GROUP: ${{ vars.ECS_SECURITY_GROUP }}
         run: scripts/ecs-deploy.sh
-      - name: Smoke test
+      - name: Smoke test (app)
         run: |
           for attempt in 1 2 3 4 5 6; do
             status=$(curl -s -o /dev/null -w '%{http_code}' "https://app.${{ vars.ROOT_DOMAIN }}/api/v1/status") || true
@@ -137,3 +137,59 @@ jobs:
           done
           echo "::error::https://app.${{ vars.ROOT_DOMAIN }}/api/v1/status answered $status"
           exit 1
+
+  marketing:
+    name: marketing site (${{ needs.target.outputs.environment }})
+    # After the app is live, so the site never links to a release that is not out yet.
+    needs: [target, rollout]
+    # Publishing needs the environment's MARKETING_BUCKET (ecs profile). Without it the
+    # export is still built (and so checked); the single-VPS profile publishes with
+    # `scripts/marketing-publish.sh rsync` (docs/DEPLOYMENT.md §Marketing). Environment
+    # variables are not visible to a job-level `if`, so the steps carry the condition.
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ needs.target.outputs.environment }}
+      url: https://${{ vars.ROOT_DOMAIN }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.target.outputs.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @talentflow/types build
+      - name: Build the static export
+        env:
+          NEXT_PUBLIC_SITE_URL: https://${{ vars.ROOT_DOMAIN }}
+          NEXT_PUBLIC_APP_URL: https://app.${{ vars.ROOT_DOMAIN }}
+          NEXT_PUBLIC_API_URL: https://app.${{ vars.ROOT_DOMAIN }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          NEXT_PUBLIC_PLAUSIBLE_DOMAIN: ${{ vars.PLAUSIBLE_DOMAIN }}
+          NEXT_PUBLIC_SALES_EMAIL: ${{ vars.SALES_EMAIL }}
+          # Prices are read from the API that was just rolled out.
+          MARKETING_API_URL: https://app.${{ vars.ROOT_DOMAIN }}
+          # Only production is indexable; staging answers "Disallow: /".
+          MARKETING_INDEXABLE: ${{ needs.target.outputs.environment == 'production' && 'true' || 'false' }}
+        run: pnpm --filter @talentflow/marketing build
+      - if: vars.MARKETING_BUCKET != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-south-1' }}
+      - name: Publish
+        if: vars.MARKETING_BUCKET != ''
+        run: scripts/marketing-publish.sh s3 "${{ vars.MARKETING_BUCKET }}" "${{ vars.MARKETING_DISTRIBUTION_ID }}"
+      - name: Smoke test (site)
+        if: vars.MARKETING_BUCKET != ''
+        run: |
+          for path in / /pricing/ /sitemap.xml; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' "https://${{ vars.ROOT_DOMAIN }}${path}") || true
+            [[ "$status" == "200" ]] || { echo "::error::https://${{ vars.ROOT_DOMAIN }}${path} answered $status"; exit 1; }
+          done
+          echo "marketing site OK"

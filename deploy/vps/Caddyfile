@@ -80,7 +80,14 @@
 	@www host www.{$ROOT_DOMAIN}
 	redir @www https://{$ROOT_DOMAIN}{uri} permanent
 
+	# Static export of apps/marketing, published with
+	# `scripts/marketing-publish.sh rsync` into deploy/vps/marketing (no restart).
 	root * /srv/marketing
+	@hashed path /_next/static/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@pages not path /_next/static/*
+	header @pages Cache-Control "public, max-age=0, must-revalidate"
+	header X-Frame-Options DENY
 	try_files {path} {path}.html {path}/index.html
 	file_server
 	handle_errors {

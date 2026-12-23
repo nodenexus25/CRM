@@ -86,6 +86,22 @@ Code: `apps/api/src/modules/platform/*`, `apps/web/src/app/(app)/admin/*`. Desig
 - [ ] **owner** Write the maintenance announcement template and the status-page wording (Module 6) to use with read-only and full maintenance.
 
 
+## Marketing site & legal
+
+Code: `apps/marketing` (static export), `apps/api/src/modules/marketing`, `deploy/terraform/marketing.tf`, `scripts/marketing-publish.sh`. Runbook: `docs/DEPLOYMENT.md` §9.
+
+- [ ] **owner** Legal: have a lawyer review and complete every template in `apps/marketing/content/legal/` (Terms, Privacy, DPA, Cookies, Acceptable use, Sub-processors). Fill each `[bracketed]` item (legal name, address, grievance officer, governing city, liability cap, retention periods), then set `status: "reviewed"` in its front matter. Only then is it indexed and listed in the sitemap.
+- [ ] **owner** Comparison pages: check every row in `apps/marketing/src/lib/competitors.ts` against each vendor's current website, update `checked`, and set `reviewed: true`. Unreviewed pages stay `noindex` with a draft banner.
+- [ ] **owner** Set real plan prices (§Pricing), then run `pnpm --filter @talentflow/marketing plans:snapshot` and commit `content/plans.snapshot.json`, so a build that cannot reach the API still shows the right prices.
+- [ ] **owner** Create the sales inbox (`SALES_EMAIL` on the API, `NEXT_PUBLIC_SALES_EMAIL` / GitHub variable `SALES_EMAIL` for the site) and decide who answers demo requests (the site promises a reply within one business day). Leads appear in the console under **Leads**.
+- [ ] **eng** AWS profile: apply `marketing.tf` (S3 + CloudFront + us-east-1 certificate). Add GitHub environment variables `MARKETING_BUCKET` and `MARKETING_DISTRIBUTION_ID` from the outputs, and give the deploy role `s3:ListBucket`/`PutObject`/`DeleteObject` on the bucket and `cloudfront:CreateInvalidation` on the distribution. VPS profile: publish with `scripts/marketing-publish.sh rsync`.
+- [ ] **eng** DNS: apex and `www` → CloudFront (ALIAS) or the VPS. Check `https://www.<domain>/` redirects to the apex and an unknown path returns the 404 page with status 404.
+- [ ] **eng** Add `https://<domain>` to the Turnstile widget's hostnames, and confirm the production API's `WEB_ORIGIN` includes the apex (it does in `compose.prod.yml` and `ecs.tf`).
+- [ ] **eng** Analytics (optional): create the Plausible site and set the GitHub variable `PLAUSIBLE_DOMAIN`. Without it the site loads no analytics and shows no consent banner.
+- [ ] **eng** Search: confirm production `robots.txt` allows crawling and staging's says `Disallow: /`; submit `https://<domain>/sitemap.xml` to Google Search Console and Bing Webmaster Tools; check the home, pricing and a blog post in the Rich Results test (Organization, SoftwareApplication, FAQPage, BlogPosting).
+- [ ] **eng** Run Lighthouse on the production site (home, pricing, demo). Target ≥ 90 for performance, accessibility, best practices and SEO, and record the scores in `PHASE-5-VERIFICATION.md`.
+- [ ] **eng** Send one real demo request on production and see the lead in the console, the sales email (reply-to the requester) and the confirmation email.
+
 ## Infrastructure
 
 Code: `docker/`, `deploy/vps/`, `deploy/terraform/`, `.github/workflows/deploy.yml`, `scripts/`, `perf/k6/`. Runbooks: `docs/DEPLOYMENT.md`, `docs/OPERATIONS.md`.

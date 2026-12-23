@@ -209,6 +209,8 @@ export const queryKeys = {
     maintenance: ['admin', 'maintenance'] as const,
     announcements: ['admin', 'announcements'] as const,
     audit: (params: Record<string, unknown>) => ['admin', 'audit', params] as const,
+    leads: (params: Record<string, unknown>) => ['admin', 'leads', params] as const,
+    leadsAll: ['admin', 'leads'] as const,
   },
 
   platform: {

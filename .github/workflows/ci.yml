@@ -116,6 +116,26 @@ jobs:
       - name: API e2e as talentflow_app_test
         run: pnpm --filter @talentflow/api test:e2e
 
+  marketing:
+    name: marketing site (static export + Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: checks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @talentflow/types build
+      - run: pnpm --filter @talentflow/marketing exec playwright install --with-deps chromium
+      # Builds the export against a fake API and analytics host, serves it like Caddy does.
+      - run: pnpm --filter @talentflow/marketing test:e2e
+
   images:
     name: images build (no push) · hadolint · compose config
     runs-on: ubuntu-latest

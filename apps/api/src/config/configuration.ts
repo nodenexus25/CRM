@@ -144,6 +144,7 @@ export interface AppConfig {
     allowDisposableEmail: boolean;
     /** Where new support tickets and migration requests are sent. */
     supportEmail: string;
+    salesEmail: string;
   };
 }
 
@@ -333,6 +334,7 @@ export function configuration(): AppConfig {
         .filter(Boolean),
       allowDisposableEmail: env.ALLOW_DISPOSABLE_EMAIL === 'true',
       supportEmail: env.SUPPORT_EMAIL ?? 'support@talentflow.app',
+      salesEmail: env.SALES_EMAIL || env.SUPPORT_EMAIL || 'support@talentflow.app',
     },
   };
 }

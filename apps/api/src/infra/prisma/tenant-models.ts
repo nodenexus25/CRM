@@ -144,6 +144,8 @@ export const PLATFORM_MODELS: ReadonlySet<string> = new Set([
   'PlatformSetting',
   'Announcement',
   'PlatformTenantNote',
+  // Marketing site (Phase 5 / Module 7): demo and sales enquiries, staff-only.
+  'Lead',
 ]);
 
 /**

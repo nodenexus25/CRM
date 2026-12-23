@@ -111,6 +111,10 @@ talentflow/
 │   │   │       ├── search/              # grouped global search (SearchAdapter)
 │   │   │       └── health/
 │   │   └── test/
+│   ├── marketing/              # talentflow.app: Next.js static export (Phase 5 / Module 7)
+│   │   ├── content/             # MDX: blog, changelog, legal templates; plans.snapshot.json
+│   │   ├── src/app/             # home, features, pricing, compare, switch, demo, blog, legal, sitemap
+│   │   └── e2e/                 # Playwright against the built export
 │   └── web/                    # Next.js 15
 │       ├── src/
 │       │   ├── app/

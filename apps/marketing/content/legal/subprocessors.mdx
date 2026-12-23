@@ -1,0 +1,21 @@
+---
+title: "Sub-processors"
+description: "Third parties that process customer data on our behalf."
+status: "draft"
+updated: "2026-12-23"
+---
+
+We use the following sub-processors to provide TalentFlow. The list depends on the hosting profile chosen at launch; confirm each row and remove any that are not used.
+
+| Sub-processor | Purpose | Data | Location |
+|---|---|---|---|
+| Amazon Web Services | Hosting, database, file storage, backups, email delivery (SES) | All Customer Data | India (ap-south-1) |
+| **[VPS provider]** | Hosting (single-server profile, if used instead of AWS) | All Customer Data | **[location]** |
+| Cloudflare | DNS, TLS, bot protection (Turnstile) | IP addresses, request metadata | Global |
+| Razorpay | Payments in INR | Billing contact, payment metadata (no card numbers reach us) | India |
+| Stripe | Payments in USD | Billing contact, payment metadata (no card numbers reach us) | United States / global |
+| Sentry | Error monitoring | Technical error data, scrubbed of personal data | **[region]** |
+| **[AI résumé parser provider]** | Résumé parsing, if enabled | Résumé text | **[region]** |
+| Plausible Analytics | Website analytics (marketing site only, with consent) | Aggregated, cookieless page views | European Union |
+
+We will give at least 30 days' notice before adding a sub-processor ([Data Processing Agreement](/legal/dpa/), section 3). To be notified, email **[privacy contact email]**.

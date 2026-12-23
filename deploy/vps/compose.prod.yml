@@ -14,7 +14,8 @@ x-app-env: &app-env
   NODE_ENV: production
   APP_URL: https://app.${ROOT_DOMAIN}
   API_URL: https://app.${ROOT_DOMAIN}
-  WEB_ORIGIN: https://app.${ROOT_DOMAIN},https://*.${ROOT_DOMAIN}
+  # The marketing site (apex) posts demo requests; the app and workspaces use the rest.
+  WEB_ORIGIN: https://${ROOT_DOMAIN},https://app.${ROOT_DOMAIN},https://*.${ROOT_DOMAIN}
   ROOT_DOMAIN: ${ROOT_DOMAIN}
   APP_VERSION: ${IMAGE_TAG}
   DATABASE_URL: postgresql://talentflow_app:${DB_APP_PASSWORD}@postgres:5432/talentflow

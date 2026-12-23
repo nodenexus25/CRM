@@ -33,6 +33,7 @@ const ROUTES: { path: string; cookie?: string }[] = [
   { path: '/admin/login' },
   { path: '/admin', cookie: 'tf_rt=warmup' },
   { path: '/admin/tenants', cookie: 'tf_rt=warmup' },
+  { path: '/admin/leads', cookie: 'tf_rt=warmup' },
   { path: '/admin/maintenance', cookie: 'tf_rt=warmup' },
   { path: '/settings/security-policy', cookie: 'tf_rt=warmup' },
   { path: '/settings/data', cookie: 'tf_rt=warmup' },
