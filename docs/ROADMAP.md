@@ -106,7 +106,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] `pnpm typecheck` / `pnpm lint` / `pnpm build` / `pnpm test` / `pnpm test:e2e` all green
 - [x] [`PHASE-2-VERIFICATION.md`](./PHASE-2-VERIFICATION.md) complete
 
-## Phase 3 — CRM & Submissions
+## Phase 3 — CRM & Submissions ✅
 - [x] Clients & contacts: list, detail, jobs per client, activity timeline, status
 - [x] Submissions: submit candidate to client with branded resume formatting (hide-contact option), client feedback, status tracking
 - [x] Interviews: schedule (date/time/timezone), interviewers, type, feedback & ratings
