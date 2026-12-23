@@ -10,6 +10,6 @@ import { SubmissionsService } from './submissions.service';
   imports: [PipelineModule],
   controllers: [SubmissionsController, ApplicationSubmissionsController],
   providers: [SubmissionsService, SubmissionDocumentService],
-  exports: [SubmissionsService],
+  exports: [SubmissionsService, SubmissionDocumentService],
 })
 export class SubmissionsModule {}

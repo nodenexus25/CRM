@@ -65,6 +65,13 @@ export default async function CareersPage({ params }: { params: Params }) {
         ) : (
           <p className="mt-4 text-muted-foreground">There are no open roles right now. Please check back soon.</p>
         )}
+
+        <p className="mt-10 text-sm text-muted-foreground">
+          Already applied?{' '}
+          <Link href={`/careers/${site.tenant.slug}/portal`} className="font-medium hover:underline" style={{ color: site.tenant.brandColor }}>
+            Track your application
+          </Link>
+        </p>
       </main>
     </>
   );

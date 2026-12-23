@@ -769,6 +769,8 @@ model Tenant {
   webhookDeliveries       WebhookDelivery[]
   mailboxConnections      MailboxConnection[]
   calendarEventLinks      CalendarEventLink[]
+  portalAccessTokens      PortalAccessToken[]
+  clientFeedback          ClientFeedback[]
   roles                   Role[]
   rolePermissions         RolePermission[]
   userRoles               UserRole[]
@@ -935,6 +937,7 @@ model User {
   apiKeys               ApiKey[]               @relation("ApiKeyOwner")
   webhookEndpoints      WebhookEndpoint[]      @relation("WebhookEndpointCreatedBy")
   mailboxConnections    MailboxConnection[]    @relation("MailboxConnectionUser")
+  portalAccessCreated   PortalAccessToken[]    @relation("PortalAccessCreator")
   twoFactor             UserTwoFactor?
   trustedDevices        TrustedDevice[]
   /// Set by a password change/reset; with a tenant max age, forces a change.
@@ -1213,6 +1216,9 @@ model ClientContact {
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
   jobs   Job[]
   deals  Deal[]
+
+  portalAccess   PortalAccessToken[]
+  portalFeedback ClientFeedback[]
 
   @@index([tenantId, clientId])
   @@index([tenantId, email])
@@ -1546,6 +1552,7 @@ model Candidate {
   notes           Note[]
   attachments     Attachment[]
   listMemberships CandidateListMember[]
+  portalAccess    PortalAccessToken[]
 
   @@index([tenantId, status])
   @@index([tenantId, status, createdAt])
@@ -1731,15 +1738,16 @@ model Application {
   createdById String?
   updatedById String?
 
-  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  job        Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  candidate  Candidate        @relation(fields: [candidateId], references: [id], onDelete: Cascade)
-  stage      JobPipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
-  owner      User?            @relation("ApplicationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  history    StageHistory[]
-  interviews Interview[]
-  offers     Offer[]
-  placement  Placement?
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job            Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidate      Candidate        @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  stage          JobPipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  owner          User?            @relation("ApplicationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  history        StageHistory[]
+  interviews     Interview[]
+  offers         Offer[]
+  placement      Placement?
+  portalFeedback ClientFeedback[]
 
   /// A candidate can only be in a given job's pipeline once.
   @@unique([tenantId, jobId, candidateId])
@@ -3960,4 +3968,68 @@ model Lead {
   @@index([status, createdAt])
   @@index([email])
   @@map("leads")
+}
+
+/// Magic-link access to the candidate or client portal (Phase 6 / Module 6).
+/// Only the SHA-256 of the token is stored; the link is shown or emailed once.
+model PortalAccessToken {
+  id       String @id @default(cuid())
+  tenantId String
+  /// `CANDIDATE` | `CLIENT`
+  kind     String
+  /// `INVITE` (sent by a recruiter) | `SELF_SERVE` (asked for on the careers page)
+  origin   String @default("INVITE")
+
+  tokenHash String @unique
+  /// Where the link was sent, kept for the access list.
+  email     String
+
+  candidateId     String?
+  clientContactId String?
+  /// The contact's company, so the client portal is scoped without a join.
+  clientId        String?
+
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+  lastUsedIp String?
+  revokedAt  DateTime?
+
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  candidate     Candidate?       @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  clientContact ClientContact?   @relation(fields: [clientContactId], references: [id], onDelete: Cascade)
+  createdBy     User?            @relation("PortalAccessCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  feedback      ClientFeedback[]
+
+  @@index([tenantId, candidateId])
+  @@index([tenantId, clientContactId])
+  @@index([tenantId, clientId])
+  @@map("portal_access_tokens")
+}
+
+/// What a client contact said about a submitted candidate in the client portal.
+model ClientFeedback {
+  id              String  @id @default(cuid())
+  tenantId        String
+  applicationId   String
+  clientContactId String?
+  accessTokenId   String?
+
+  /// `INTERESTED` | `INTERVIEW_REQUESTED` | `NOT_INTERESTED` | `QUESTION`
+  decision     String
+  comment      String?
+  availability String?
+
+  createdAt DateTime @default(now())
+
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application   Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  clientContact ClientContact?     @relation(fields: [clientContactId], references: [id], onDelete: SetNull)
+  accessToken   PortalAccessToken? @relation(fields: [accessTokenId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, applicationId, createdAt])
+  @@map("client_feedback")
 }

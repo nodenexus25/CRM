@@ -17,6 +17,7 @@ export const WORKSPACE_BRANDED_TEMPLATES: ReadonlySet<MailTemplate> = new Set<Ma
   'goal-update',
   'report-delivery',
   'export-ready',
+  'portal-link',
 ]);
 
 const TTL_MS = 60_000;

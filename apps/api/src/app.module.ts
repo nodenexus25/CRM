@@ -49,6 +49,7 @@ import { CareersModule } from '@/modules/careers/careers.module';
 import { OpenApiModule } from '@/modules/open-api/open-api.module';
 import { WebhooksModule } from '@/modules/webhooks/webhooks.module';
 import { IntegrationsModule } from '@/modules/integrations/integrations.module';
+import { PortalModule } from '@/modules/portal/portal.module';
 import { MatchingModule } from '@/modules/matching/matching.module';
 import { PlatformModule } from '@/modules/platform/platform.module';
 import { SecurityModule } from '@/modules/security/security.module';
@@ -165,6 +166,7 @@ import { pinoOptions } from '@/runtime/logging';
     WebhooksModule,
     OpenApiModule,
     IntegrationsModule,
+    PortalModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

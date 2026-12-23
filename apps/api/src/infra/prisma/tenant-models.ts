@@ -123,6 +123,9 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   // Mailbox & calendar sync (Phase 6 / Module 5)
   'MailboxConnection',
   'CalendarEventLink',
+  // Candidate and client portals (Phase 6 / Module 6)
+  'PortalAccessToken',
+  'ClientFeedback',
   // Account security & compliance (Phase 5 / Module 4)
   'UserTwoFactor',
   'TrustedDevice',

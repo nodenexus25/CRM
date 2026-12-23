@@ -17,6 +17,8 @@ export const LOG_REDACT_PATHS = [
   'req.headers.cookie',
   'req.headers["x-csrf-token"]',
   'req.headers["x-turnstile-token"]',
+  'req.headers["x-api-key"]',
+  'req.headers["x-portal-token"]',
   'req.headers["x-webhook-secret"]',
   'req.headers["x-razorpay-signature"]',
   'req.headers["stripe-signature"]',

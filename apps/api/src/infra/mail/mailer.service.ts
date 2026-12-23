@@ -23,7 +23,8 @@ export type MailTemplate =
   | 'billing-notice'
   | 'support-ticket'
   | 'account-notice'
-  | 'security-alert';
+  | 'security-alert'
+  | 'portal-link';
 
 export interface MailAttachment {
   filename: string;

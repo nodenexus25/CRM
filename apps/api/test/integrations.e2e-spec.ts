@@ -97,7 +97,7 @@ describe('Mailbox and calendar sync (e2e)', () => {
     const denied = await anonymous.get('/integrations/oauth/callback?error=access_denied');
     expect(denied.headers.location).toMatch(/integration=(denied|expired)/);
 
-    expect((await http.post('/integrations/mailboxes/yahoo/connect')).status).toBe(400);
+    expect((await http.post('/integrations/mailboxes/yahoo/connect')).status).toBe(422);
     expect(await getSystemPrisma().mailboxConnection.count()).toBe(0);
   });
 

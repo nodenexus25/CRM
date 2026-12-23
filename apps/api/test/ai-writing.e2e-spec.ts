@@ -96,7 +96,7 @@ describe('AI writing (e2e)', () => {
     expect((await other.post('/ai/job-description', { body: { title: 'Payroll Accountant', jobId: job.id } })).status).toBe(404);
     const viewer = await signedIn(alpha.viewer.email);
     expect((await viewer.post('/ai/job-description', { body: { title: 'Payroll Accountant' } })).status).toBe(403);
-    expect((await recruiter.post('/ai/job-description', { body: { title: 'x' } })).status).toBe(400);
+    expect((await recruiter.post('/ai/job-description', { body: { title: 'x' } })).status).toBe(422);
   });
 
   it('uses the model when one is configured and charges credits', async () => {

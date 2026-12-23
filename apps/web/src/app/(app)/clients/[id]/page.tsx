@@ -13,6 +13,7 @@ import { ClientContactsPanel } from '@/components/clients/client-contacts-panel'
 import { ClientJobsPanel, ClientOverview } from '@/components/clients/client-overview';
 import { ComposeEmailDialog } from '@/components/email/compose-email-dialog';
 import { NotesPanel } from '@/components/notes/notes-panel';
+import { ClientPortalPanel } from '@/components/portal/portal-access';
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -132,6 +133,7 @@ export default function ClientDetailPage() {
           <TabsTrigger value="jobs">Jobs</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
           <TabsTrigger value="notes">Notes</TabsTrigger>
+          <TabsTrigger value="portal">Portal</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview">
@@ -152,6 +154,10 @@ export default function ClientDetailPage() {
 
         <TabsContent value="notes">
           <NotesPanel entityType="CLIENT" entityId={record.id} />
+        </TabsContent>
+
+        <TabsContent value="portal">
+          <ClientPortalPanel client={record} canManage={has('client:update')} />
         </TabsContent>
       </Tabs>
     </div>

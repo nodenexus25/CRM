@@ -157,4 +157,4 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Public careers page per tenant
 - [ ] LinkedIn sourcing Chrome extension
 - [x] Public REST API + webhooks
-- [ ] Candidate portal & client portal
+- [x] Candidate portal & client portal

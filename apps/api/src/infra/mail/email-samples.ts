@@ -28,6 +28,20 @@ export const SAMPLE_WORKSPACE_BRAND: EmailBrand = {
 
 export const EMAIL_SAMPLES: readonly EmailSample[] = [
   {
+    template: 'portal-link',
+    description: 'Candidate or client portal link (sent by a recruiter or asked for on the careers page)',
+    subject: 'Your link to the Acme Staffing portal',
+    workspaceBranded: true,
+    context: {
+      firstName: 'Priya',
+      heading: 'Your Acme Staffing candidate portal',
+      intro: 'here is your personal link to follow your applications, see your interviews and keep your details up to date.',
+      reason: 'Acme Staffing sent you a portal link',
+      portalUrl: `${app}/portal#token=sample`,
+      expiresOn: '22 January 2027',
+    },
+  },
+  {
     template: 'verify-email',
     description: 'Sign-up: confirm the email address',
     subject: 'Confirm your email address',

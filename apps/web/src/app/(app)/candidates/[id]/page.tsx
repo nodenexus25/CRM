@@ -20,6 +20,7 @@ import { CandidateDetailTabs } from '@/components/candidates/candidate-detail-ta
 import { CandidateForm } from '@/components/candidates/candidate-form';
 import { CandidatePrivacyActions } from '@/components/candidates/candidate-privacy-actions';
 import { ComposeEmailDialog } from '@/components/email/compose-email-dialog';
+import { CandidatePortalButton } from '@/components/portal/portal-access';
 import { PageHeader } from '@/components/shell/page-header';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
@@ -310,6 +311,7 @@ export default function CandidateDetailPage() {
                 </Button>
               }
             />
+            {has('candidate:update') ? <CandidatePortalButton candidate={record} /> : null}
             <CandidateHeaderActions candidate={record} />
           </div>
         }

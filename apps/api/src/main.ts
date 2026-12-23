@@ -96,6 +96,7 @@ async function bootstrap(): Promise<void> {
       cookie.csrfHeader,
       'X-Tenant-Id',
       'X-Turnstile-Token',
+      'X-Portal-Token',
       REQUEST_ID_HEADER,
     ],
     // Report exports name their file; the browser can only read it if exposed.

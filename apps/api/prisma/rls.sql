@@ -58,6 +58,7 @@ DECLARE
     -- Phase 6: AI & integrations
     'ai_requests', 'match_runs', 'ai_summaries', 'careers_settings', 'job_postings',
     'api_keys', 'webhook_endpoints', 'webhook_deliveries', 'mailbox_connections', 'calendar_event_links',
+    'portal_access_tokens', 'client_feedback',
     'audit_logs', 'candidate_embeddings'
   ];
   policy_predicate text := '"tenantId" IS NOT NULL AND "tenantId" = current_setting(''app.tenant_id'', true)';

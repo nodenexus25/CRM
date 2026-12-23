@@ -111,7 +111,7 @@ describe('Careers page and job boards (e2e)', () => {
     // A token is bound to its workspace.
     const betaAdmin = await signedIn(beta.admin.email);
     await betaAdmin.put('/careers/settings', { body: { enabled: true } });
-    expect((await anonymous().post(`/public/careers/${beta.tenant.slug}/uploads/complete`, { body: { token: applied.body.data.upload.token } })).status).toBe(400);
+    expect((await anonymous().post(`/public/careers/${beta.tenant.slug}/uploads/complete`, { body: { token: applied.body.data.upload.token } })).status).toBe(422);
   });
 
   it('adds a returning applicant to the job without changing their profile', async () => {
@@ -140,7 +140,7 @@ describe('Careers page and job boards (e2e)', () => {
     expect(bot.body.data).toEqual({ received: true, upload: null });
     expect(await getSystemPrisma().candidate.count({ where: { tenantId: alpha.tenant.id } })).toBe(0);
 
-    expect((await anonymous().post(path, { body: { firstName: 'A', lastName: 'B', email: 'a@example.com', consent: false } })).status).toBe(400);
+    expect((await anonymous().post(path, { body: { firstName: 'A', lastName: 'B', email: 'a@example.com', consent: false } })).status).toBe(422);
     expect((await anonymous().post(`/public/careers/${alpha.tenant.slug}/jobs/no-such-job/apply`, { body: { firstName: 'A', lastName: 'B', email: 'a@example.com', consent: true } })).status).toBe(404);
     expect((await anonymous().post(`/public/careers/${beta.tenant.slug}/jobs/${jobSlug}/apply`, { body: { firstName: 'A', lastName: 'B', email: 'a@example.com', consent: true } })).status).toBe(404);
   });
@@ -201,7 +201,7 @@ describe('Careers page and job boards (e2e)', () => {
     const admin = await signedIn(alpha.admin.email);
     const job = await createJob(alpha.tenant.id, { title: 'Payroll Accountant' });
     const blocked = await admin.post(`/jobs/${job.id}/postings`, { body: { board: 'INDEED' } });
-    expect(blocked.status).toBe(400);
+    expect(blocked.status).toBe(422);
     expect((await admin.get(`/jobs/${job.id}/publishing`)).body.data.blockers).toHaveLength(2);
 
     const recruiter = await signedIn(alpha.recruiter.email);

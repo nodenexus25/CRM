@@ -79,6 +79,11 @@ export const queryKeys = {
     publishing: (jobId: string) => ['careers', 'publishing', jobId] as const,
   },
 
+  portal: {
+    candidate: (candidateId: string) => ['portal', 'candidate', candidateId] as const,
+    client: (clientId: string) => ['portal', 'client', clientId] as const,
+    clientFeedback: (clientId: string) => ['portal', 'client-feedback', clientId] as const,
+  },
   integrations: {
     all: ['integrations'] as const,
     overview: ['integrations', 'overview'] as const,

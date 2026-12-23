@@ -318,3 +318,66 @@ Found at the gate: the Phase 2 parser's `anthropic` path could not work. It defa
 - Calendar sync is one-way (TalentFlow → calendar). Moving an event in Google or Outlook does not move the interview, and the free/busy lookup for scheduling is not built.
 - Attachments are not copied; the message text is. Mail from an address that becomes a candidate later is not backfilled.
 - One connection per user per provider. Shared or delegated mailboxes are not supported.
+
+---
+
+## Module 6 — Candidate & client portals (2026-12-23)
+
+### What shipped
+
+- **Data** (migration `20261229150000_phase6_portals`, RLS on both tables):
+  - `portal_access_tokens`: kind (`CANDIDATE` / `CLIENT`), origin (`INVITE` / `SELF_SERVE`), token SHA-256 (unique), email, candidate or contact (and the contact's client), expiry, last use (time, IP), revocation, creator.
+  - `client_feedback`: application, contact, token, decision (`INTERESTED` / `INTERVIEW_REQUESTED` / `NOT_INTERESTED` / `QUESTION`), comment, availability.
+- **Access** (`PortalAccessService`):
+  - `tfp_` tokens, shown or emailed once, expiring after 7, 30 or 90 days, with at most 20 active links a person. Revocable.
+  - The link is `/portal#token=…`: the token travels in the URL fragment.
+  - `authenticate` re-checks the token on every call: revoked or expired; workspace suspended; candidate erased or deleted; contact or client deleted; and `clientPortal` still on the plan for clients.
+  - A token is never a session: it does not open the app or `/open`.
+  - Recruiter routes:
+    - `GET/POST/DELETE /candidates/:id/portal-access` (`candidate:update`);
+    - `GET /clients/:id/portal-access`, `POST /clients/:id/contacts/:contactId/portal-access` (`client:update`, `clientPortal` feature → 402 otherwise), `DELETE /clients/:id/portal-access/:accessId`;
+    - feedback lists `GET /clients/:id/client-feedback` and `GET /applications/:id/client-feedback`.
+  - Self-service: `POST /public/portal/request-link/:tenant`.
+    - It answers 202 for known and unknown addresses alike, and for workspaces without a careers page.
+    - It sends a 24-hour link to a known candidate, at most three a day, and is rate-limited per IP.
+  - A new workspace-branded `portal-link` email, with a preview sample.
+- **Candidate portal** (`/public/portal/candidate*`, token header `X-Portal-Token`):
+  - applications in plain states (received, in review, interviewing, offer, hired, not selected, withdrawn, on hold). Only jobs they applied for or were moved past sourcing are shown;
+  - upcoming interviews (time in the interview's zone, location, meeting link);
+  - contact details: phone, title, company, headline, city, country, LinkedIn, notice period; not email. Changes are normalised, logged on the timeline and audited;
+  - résumé upload through the careers-page presigned flow, with its own HMAC upload token bound to workspace, candidate and résumé; the file is verified and parsed as usual;
+  - withdraw (moves to the job's withdrawn stage with the reason as the note).
+- **Client portal** (`/public/portal/client*`):
+  - the company's submitted candidates (drafts hidden) with name, title, location and years of experience, plus their roles; no email, phone, pay or notes;
+  - "View profile": the branded submission PDF (hide-contact honoured) through a short-lived URL. The first view moves `SUBMITTED` → `CLIENT_VIEWED` and logs it;
+  - feedback: a decision, a comment (required for "not a fit" and questions) and availability for interview requests. Interested or interview request → `SHORTLISTED`; not a fit → `REJECTED` (client status only, never the pipeline). The result is also stored on the application's `clientFeedback`, logged on the timeline, audited, and sent to the owner as a notification.
+- **Web**:
+  - `/portal` (public, noindex, no-referrer): reads the fragment into session storage and clears it, shows the workspace brand, then the candidate or client portal, or a "link does not work" page;
+  - `/careers/<slug>/portal`: "Track your application" form, linked from the careers page;
+  - candidate profile → **Portal access** (email a link or copy one, expiry, list with status, origin and last opened, revoke);
+  - client detail → **Portal** tab (invite contacts by email or copied link, links, and the portal feedback feed).
+- **Also**: `X-Portal-Token` allowed by CORS. `X-Portal-Token` and `X-Api-Key` (missing since Module 4) are added to the log redaction paths. SubmissionsModule exports `SubmissionDocumentService`.
+- **Fix to earlier modules' e2e specs** (not yet run, so not yet caught): six assertions expected 400 for validation failures (Module 2 JD title, Module 3 upload-token, consent and posting-blocker cases, Module 5 unknown provider). The API answers 422 for both Zod and `ValidationError`, so they now expect 422.
+- **Docs**:
+  - SECURITY.md: §3 registers `authenticate`, and §10 describes the portal controls;
+  - ARCHITECTURE.md gains a Portals row, and the ROADMAP item is ticked;
+  - no new environment variables.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit `portal.spec.ts`: plain states for every stage type and status; client-status moves (forward only, never past an offer); feedback schema (reason for "not a fit", question text, unknown decision); profile schema (only allowed fields, real LinkedIn host); token format; the hash is the lookup key; malformed tokens refused without a lookup; unknown, revoked, expired, suspended, wrong-portal and erased-candidate tokens refused; use recorded at most once a minute; upload tokens bound to workspace, candidate and résumé. `email-renderer.spec.ts` renders the new template | ✅ 36/36 (with the mail specs) |
+| `pnpm --filter @talentflow/api test` | ✅ 310/310 (39 suites) |
+| `tsc` api (src + tests) and web; eslint api and touched web files | ✅ 0 errors |
+| `pnpm --filter @talentflow/web build` (routes `/portal`, `/careers/[tenant]/portal`) | ✅ |
+| `test/portal.e2e-spec.ts`:<br>• the candidate link is hashed, expires after 7 days and opens only that candidate's portal<br>• sourced-only job hidden and no stage names; no token / tampered → 401; client route → 403; app route with the token → 401<br>• profile update without email change, withdraw with timeline entry, second withdraw 422<br>• another workspace's application 404, list never shows the token, revoked → 401, viewer 403, other workspace 404<br>• self-service: identical 202s, one 24-hour `SELF_SERVE` link, at most 3 a day<br>• client portal: Growth → 402; only submitted candidates with no email or phone; validation 422; interview request → `SHORTLISTED`, feedback stored, owner notified, timeline entry, staff feedback lists<br>• another client's contact sees nothing (404 for feedback and document), and a contact must belong to the client in the URL<br>• plan downgrade → 402 | ⏳ written, not yet run (Docker not running) |
+| Playwright `e2e/portal.spec.ts` (recruiter copies a candidate link; a fresh browser opens it with no session, the fragment is cleared, details are saved; the recruiter revokes it and the next load refuses it) | ⏳ written, not yet run |
+
+### Known limitations
+
+- A link is a bearer credential for its lifetime: a forwarded link works for whoever has it. There is no second factor; expiry, revocation and last-opened tracking are the controls.
+- An interview request is feedback plus a notification; the recruiter schedules the interview, and the client does not pick a slot in the portal.
+- Clients see every submission to their company's jobs; there is no per-contact restriction to the jobs they manage.
+- The candidate portal has no messaging; candidates reply to recruiter email as before.
+- Portal pages are in English only.
