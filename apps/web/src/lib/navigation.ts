@@ -1,6 +1,7 @@
 import {
   Ban,
   KeyRound,
+  Plug,
   BarChart3,
   BriefcaseBusiness,
   Building2,
@@ -215,6 +216,12 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         href: '/settings/careers',
         icon: Globe,
         permissions: ['tenant:read'],
+        phase: 6,
+      },
+      {
+        label: 'Integrations',
+        href: '/settings/integrations',
+        icon: Plug,
         phase: 6,
       },
       {

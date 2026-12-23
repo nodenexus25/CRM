@@ -45,6 +45,7 @@ import {
   unsubscribeUrl,
 } from './tracking';
 import { EntitlementService } from '@/modules/entitlements/entitlement.service';
+import { IntegrationsService } from '@/modules/integrations/integrations.service';
 import { UsageService } from '@/modules/entitlements/usage.service';
 
 const EMAIL_MESSAGE_INCLUDE = {
@@ -105,6 +106,7 @@ export class EmailService {
     private readonly tracking: EmailTrackingService,
     @Optional() private readonly entitlements?: EntitlementService,
     @Optional() private readonly usage?: UsageService,
+    @Optional() private readonly mailboxes?: IntegrationsService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -404,7 +406,9 @@ export class EmailService {
 
         let providerMessageId: string | null = null;
         try {
-          const sent = await this.mailer.sendRaw({
+          // Phase 6 / Module 5: through the author's own mailbox when they chose that.
+          const viaMailbox = await this.mailboxes?.sendThroughMailbox(record, { text, html: html ?? null, headers: headers ?? {} });
+          const sent = viaMailbox ?? await this.mailer.sendRaw({
             to: record.toAddresses,
             cc: record.ccAddresses,
             bcc: record.bccAddresses,

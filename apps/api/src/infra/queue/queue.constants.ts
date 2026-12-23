@@ -20,6 +20,7 @@ export const QUEUE_NAMES = {
   matching: 'matching',
   jobBoards: 'job-boards',
   webhooks: 'webhooks',
+  mailboxSync: 'mailbox-sync',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -130,3 +131,9 @@ export type JobBoardsJob = { kind: 'sync'; tenantId: string; postingId: string }
 
 /** Phase 6 / Module 4: one webhook delivery, or the nightly delivery-log cleanup. */
 export type WebhooksJob = { kind: 'deliver'; tenantId: string; deliveryId: string } | { kind: 'cleanup' };
+
+/** Phase 6 / Module 5: mailbox sync sweep, one mailbox's sync, or one interview's calendar push. */
+export type MailboxSyncJob =
+  | { kind: 'sweep' }
+  | { kind: 'sync'; tenantId: string; connectionId: string }
+  | { kind: 'calendar'; tenantId: string; interviewId: string };

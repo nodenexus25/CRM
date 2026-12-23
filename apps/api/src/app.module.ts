@@ -48,6 +48,7 @@ import { AiWritingModule } from '@/modules/ai-writing/ai-writing.module';
 import { CareersModule } from '@/modules/careers/careers.module';
 import { OpenApiModule } from '@/modules/open-api/open-api.module';
 import { WebhooksModule } from '@/modules/webhooks/webhooks.module';
+import { IntegrationsModule } from '@/modules/integrations/integrations.module';
 import { MatchingModule } from '@/modules/matching/matching.module';
 import { PlatformModule } from '@/modules/platform/platform.module';
 import { SecurityModule } from '@/modules/security/security.module';
@@ -163,6 +164,7 @@ import { pinoOptions } from '@/runtime/logging';
     CareersModule,
     WebhooksModule,
     OpenApiModule,
+    IntegrationsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

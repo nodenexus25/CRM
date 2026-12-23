@@ -151,8 +151,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] AI job description generator
 - [x] AI candidate summary
 - [x] Semantic candidate search
-- [ ] Gmail / Outlook two-way sync
-- [ ] Google / Microsoft calendar sync
+- [x] Gmail / Outlook two-way sync
+- [x] Google / Microsoft calendar sync
 - [x] Job board publishing (LinkedIn, Indeed, Naukri, Dice)
 - [x] Public careers page per tenant
 - [ ] LinkedIn sourcing Chrome extension

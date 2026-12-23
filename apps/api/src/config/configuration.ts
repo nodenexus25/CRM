@@ -124,6 +124,11 @@ export interface AppConfig {
   integrations: {
     fakeEnabled: boolean;
     jobBoards: Record<'NAUKRI' | 'DICE', { apiUrl: string; apiKey: string } | null>;
+    /** Phase 6 / Module 5: OAuth apps for mailbox and calendar sync; null = not configured. */
+    oauth: {
+      GOOGLE: { clientId: string; clientSecret: string } | null;
+      MICROSOFT: { clientId: string; clientSecret: string; tenant: string } | null;
+    };
   };
 
   /** Phase 6 / Module 4: public API keys and outgoing webhooks. */
@@ -330,6 +335,16 @@ export function configuration(): AppConfig {
       jobBoards: {
         NAUKRI: env.NAUKRI_API_URL && env.NAUKRI_API_KEY ? { apiUrl: env.NAUKRI_API_URL, apiKey: env.NAUKRI_API_KEY } : null,
         DICE: env.DICE_API_URL && env.DICE_API_KEY ? { apiUrl: env.DICE_API_URL, apiKey: env.DICE_API_KEY } : null,
+      },
+      oauth: {
+        GOOGLE:
+          env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+            ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+            : null,
+        MICROSOFT:
+          env.MICROSOFT_CLIENT_ID && env.MICROSOFT_CLIENT_SECRET
+            ? { clientId: env.MICROSOFT_CLIENT_ID, clientSecret: env.MICROSOFT_CLIENT_SECRET, tenant: env.MICROSOFT_TENANT || 'common' }
+            : null,
       },
     },
 

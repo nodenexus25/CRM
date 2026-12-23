@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import type { InterviewStatus, Prisma } from '@prisma/client';
 
 import {
@@ -29,6 +29,7 @@ import { PrismaService } from '@/infra/prisma/prisma.service';
 import { MetricsInvalidationService } from '@/modules/metrics/metrics-invalidation.service';
 import type { TenantScopedClient } from '@/infra/prisma/tenancy.extension';
 import { PipelineService } from '@/modules/pipeline/pipeline.service';
+import { CalendarSyncNotifier } from '@/modules/integrations/calendar-sync.notifier';
 
 /**
  * The client Prisma hands to a `$transaction` callback. It is the tenancy
@@ -125,6 +126,7 @@ export class InterviewsService {
     private readonly pipeline: PipelineService,
     private readonly audit: AuditService,
     private readonly invalidation: MetricsInvalidationService,
+    @Optional() private readonly calendarSync?: CalendarSyncNotifier,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -287,6 +289,7 @@ export class InterviewsService {
       description: `Scheduled a ${INTERVIEW_TYPE_LABELS[input.type].toLowerCase()} interview`,
     });
 
+    await this.calendarSync?.interviewChanged(tenantId, created.id);
     return this.detail(created.id);
   }
 
@@ -383,6 +386,7 @@ export class InterviewsService {
         : 'Updated an interview',
     });
 
+    await this.calendarSync?.interviewChanged(tenantId, interviewId);
     return this.detail(interviewId);
   }
 
@@ -422,6 +426,7 @@ export class InterviewsService {
       description: 'Cancelled an interview',
     });
 
+    await this.calendarSync?.interviewChanged(tenantId, interviewId);
     return { deleted: true };
   }
 

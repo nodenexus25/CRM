@@ -162,6 +162,12 @@ export const envSchema = z
     NAUKRI_API_KEY: z.string().trim().optional(),
     DICE_API_URL: z.string().trim().url().optional().or(z.literal('')),
     DICE_API_KEY: z.string().trim().optional(),
+    // Phase 6 / Module 5: mailbox and calendar sync (OAuth apps).
+    GOOGLE_CLIENT_ID: z.string().trim().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().trim().optional(),
+    MICROSOFT_CLIENT_ID: z.string().trim().optional(),
+    MICROSOFT_CLIENT_SECRET: z.string().trim().optional(),
+    MICROSOFT_TENANT: z.string().trim().default('common'),
     // Phase 6 / Module 4: public API and webhooks.
     API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(300),
     WEBHOOK_ALLOW_PRIVATE_TARGETS: envFlag(false),

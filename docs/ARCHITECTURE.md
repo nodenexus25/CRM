@@ -484,4 +484,5 @@ No secret is ever committed; `docker-compose.yml` uses local-only throwaway cred
 | Payments | `PaymentProvider` (Stripe, Razorpay) | 5 |
 | Search | `SearchAdapter` — Postgres adapter **shipped**, OpenSearch later | ✅ 2 / 6 |
 | Job boards | `JobBoardPublisher` (LinkedIn, Indeed, Naukri, Dice) | 6 |
-| Email sync | `MailSyncProvider` (Gmail, Outlook) — outbound send + `EmailMessage` threading fields (`messageId`, `inReplyTo`) **shipped** | ✅ 3 / 6 |
+| Email sync | `MailboxProvider` (`GoogleMailboxProvider` via Gmail API, `MicrosoftMailboxProvider` via Graph, `FakeMailboxProvider` outside production): per-user OAuth (`mailbox_connections`, sealed tokens), `mailbox-sync` queue sweep every 5 min linking candidate mail to timelines, outbound send through the user's mailbox from `EmailService` — **shipped** | ✅ 3 / 6 |
+| Calendar sync | same `MailboxProvider` (Google Calendar, Outlook Calendar): `CalendarSyncNotifier` on interview create / update / cancel → `mailbox-sync` queue → one event per interviewer connection (`calendar_event_links`) — **shipped** | ✅ 6 |

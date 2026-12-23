@@ -57,7 +57,7 @@ DECLARE
     'erasure_records', 'tenant_deletion_requests',
     -- Phase 6: AI & integrations
     'ai_requests', 'match_runs', 'ai_summaries', 'careers_settings', 'job_postings',
-    'api_keys', 'webhook_endpoints', 'webhook_deliveries',
+    'api_keys', 'webhook_endpoints', 'webhook_deliveries', 'mailbox_connections', 'calendar_event_links',
     'audit_logs', 'candidate_embeddings'
   ];
   policy_predicate text := '"tenantId" IS NOT NULL AND "tenantId" = current_setting(''app.tenant_id'', true)';

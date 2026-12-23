@@ -767,6 +767,8 @@ model Tenant {
   apiKeys                 ApiKey[]
   webhookEndpoints        WebhookEndpoint[]
   webhookDeliveries       WebhookDelivery[]
+  mailboxConnections      MailboxConnection[]
+  calendarEventLinks      CalendarEventLink[]
   roles                   Role[]
   rolePermissions         RolePermission[]
   userRoles               UserRole[]
@@ -932,6 +934,7 @@ model User {
   jobPostings           JobPosting[]           @relation("JobPostingCreatedBy")
   apiKeys               ApiKey[]               @relation("ApiKeyOwner")
   webhookEndpoints      WebhookEndpoint[]      @relation("WebhookEndpointCreatedBy")
+  mailboxConnections    MailboxConnection[]    @relation("MailboxConnectionUser")
   twoFactor             UserTwoFactor?
   trustedDevices        TrustedDevice[]
   /// Set by a password change/reset; with a tenant max age, forces a change.
@@ -1810,9 +1813,10 @@ model Interview {
   createdById String?
   updatedById String?
 
-  tenant       Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  application  Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  interviewers InterviewInterviewer[]
+  tenant        Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application   Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  interviewers  InterviewInterviewer[]
+  calendarLinks CalendarEventLink[]
 
   @@index([tenantId, scheduledStart])
   @@index([tenantId, applicationId])
@@ -2343,10 +2347,14 @@ model EmailMessage {
   status EmailMessageStatus @default(QUEUED)
   error  String?
 
-  providerMessageId String?
+  providerMessageId   String?
   /// RFC message id used to thread replies.
-  messageId         String?
-  inReplyTo         String?
+  messageId           String?
+  inReplyTo           String?
+  /// Phase 6 / Module 5: the mailbox a synced or mailbox-sent message belongs to.
+  mailboxConnectionId String?
+  /// The provider's thread / conversation id.
+  externalThreadId    String?
 
   templateId String?
 
@@ -2373,9 +2381,11 @@ model EmailMessage {
   deletedAt   DateTime?
   createdById String?
 
-  tenant   Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  template EmailTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  template EmailTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  mailbox  MailboxConnection? @relation(fields: [mailboxConnectionId], references: [id], onDelete: SetNull)
 
+  @@unique([mailboxConnectionId, providerMessageId])
   @@index([tenantId, status, createdAt])
   @@index([tenantId, candidateId])
   @@index([tenantId, entityType, entityId])
@@ -3066,6 +3076,61 @@ model WebhookDelivery {
   @@index([tenantId, status])
   @@index([createdAt])
   @@map("webhook_deliveries")
+}
+
+/// A user's connected Google or Microsoft account (Phase 6 / Module 5).
+/// OAuth tokens are sealed with the platform encryption key.
+model MailboxConnection {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  userId              String
+  /// `GOOGLE` | `MICROSOFT`
+  provider            String
+  emailAddress        String
+  accessTokenSealed   String?
+  refreshTokenSealed  String?
+  tokenExpiresAt      DateTime?
+  scopes              String[]
+  /// `ACTIVE` | `NEEDS_RECONNECT` | `DISCONNECTED`
+  status              String    @default("ACTIVE")
+  mailSyncEnabled     Boolean   @default(true)
+  calendarSyncEnabled Boolean   @default(true)
+  sendViaMailbox      Boolean   @default(false)
+  /// Provider sync position: Gmail history id / Graph delta link.
+  mailCursor          String?
+  lastMailSyncAt      DateTime?
+  lastCalendarSyncAt  DateTime?
+  lastError           String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user          User                @relation("MailboxConnectionUser", fields: [userId], references: [id], onDelete: Cascade)
+  messages      EmailMessage[]
+  calendarLinks CalendarEventLink[]
+
+  @@unique([tenantId, userId, provider])
+  @@index([status])
+  @@map("mailbox_connections")
+}
+
+/// An interview written to a connected calendar (Phase 6 / Module 5).
+model CalendarEventLink {
+  id              String   @id @default(cuid())
+  tenantId        String
+  connectionId    String
+  interviewId     String
+  externalEventId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection MailboxConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  interview  Interview         @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, interviewId])
+  @@index([tenantId, interviewId])
+  @@map("calendar_event_links")
 }
 
 /// A custom dashboard. System dashboards are defined in code

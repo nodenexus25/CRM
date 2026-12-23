@@ -249,3 +249,72 @@ Found at the gate: the Phase 2 parser's `anthropic` path could not work. It defa
 - Rate limiting is a fixed one-minute window per key, not a sliding window, and fails open if Redis is down.
 - Webhook payloads are thin by design; a receiver calls the API for full records.
 - There is no email when an endpoint is switched off for failures; the settings page shows the reason.
+
+---
+
+## Module 5 — Gmail / Outlook and calendar sync (2026-12-23)
+
+### What shipped
+
+- **Data** (migration `20261229140000_phase6_mailbox_sync`, RLS on both new tables):
+  - `mailbox_connections`: one per user and provider. It holds the address, sealed access and refresh tokens, expiry, scopes, status (`ACTIVE` / `NEEDS_RECONNECT` / `DISCONNECTED`), the three switches (mail sync, send through mailbox, calendar sync), the mail cursor, last sync times and the last error.
+  - `calendar_event_links`: an interview's event in one connection's calendar (unique per connection and interview).
+  - `email_messages` gains `mailboxConnectionId` and `externalThreadId`, with a unique index on (connection, provider message id), so a message is stored once however often it is read.
+- **Providers** (`MailboxProvider`, `src/modules/integrations`):
+  - `GoogleMailboxProvider`:
+    - Gmail API: first sync covers the last 7 days, then the history API, starting over when Google expires the history id;
+    - send as RFC 822 in the original thread;
+    - Calendar events with `sendUpdates=none`.
+  - `MicrosoftMailboxProvider`:
+    - Graph API: messages by received time with immutable ids, following next links;
+    - send as a draft, then `send`, so the sent id is known;
+    - Outlook Calendar events.
+  - `FakeMailboxProvider` (outside production): skips the consent screen, uses an in-memory mailbox and calendar, and is used by e2e and Playwright.
+  - `providerFetch` sorts failures: 401 or `invalid_grant` means the user must reconnect; 429, 5xx and network errors are retried; any other 4xx is final.
+  - `mime.ts` builds messages with header-injection-safe encoding and parses address lists and encoded words.
+- **Connect** (`POST /integrations/mailboxes/:provider/connect` → provider consent → public `GET /integrations/oauth/callback` → 303 to `/settings/integrations?integration=connected|denied|expired|failed|unavailable`):
+  - the `state` is HMAC-signed, lasts ten minutes and binds the workspace, user and provider;
+  - reconnecting the same account refreshes the tokens on the existing row;
+  - a sync is queued at once.
+- **Mail sync** (`mailbox-sync` queue, sweep every 5 minutes plus "Sync now"):
+  - only messages to or from an existing candidate address (primary or additional) are stored, as text, linked to the candidate, with an `EMAIL` timeline activity;
+  - inbound and outbound direction comes from the connected address;
+  - duplicates are skipped by the unique index;
+  - a revoked grant sets `NEEDS_RECONNECT` and stops the retries.
+- **Send through the mailbox**: `EmailService` asks `IntegrationsService.sendThroughMailbox` first.
+  - When the sender has an active connection with sending on, the message goes out from their own Gmail or Outlook, keeping the thread, and the `EmailMessage` records the connection.
+  - Otherwise (no connection, switched off, or reconnect needed) the platform mailer sends it as before.
+- **Calendar sync**:
+  - `InterviewsService` create, update and cancel call `CalendarSyncNotifier`, which queues a push and never fails the interview change;
+  - each interviewer with calendar sync on gets one event, created, moved or recreated if it was deleted in the calendar;
+  - cancelling or removing an interviewer deletes the event; switching calendar sync off takes down every event written to that calendar, and switching it on writes the user's upcoming interviews (next 200).
+- **API**:
+  - `GET /integrations/mailboxes` (providers with `live` / `fake` / `off`, plus your connections);
+  - `PATCH /integrations/mailboxes/:id` (switches);
+  - `POST /integrations/mailboxes/:id/sync` (202);
+  - `DELETE /integrations/mailboxes/:id`, which is audited, removes created events, revokes the grant and deletes the row.
+  - All of these act on your own connections only.
+- **Web**: **Settings → Integrations** (nav item for everyone):
+  - a provider card each for Google and Microsoft, with Connect / Reconnect and a "Test mode" badge on fakes;
+  - your connected accounts, each with status, the three switches, Sync now, Disconnect (with confirmation), messages linked and last sync times;
+  - a toast for the OAuth result, after which the query string is cleared.
+- **Config**: `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` / `MICROSOFT_TENANT`, documented in `.env.example` and DEPLOYMENT.md (with redirect URI and scopes). SECURITY.md §3 registers the `sweep` `asSystem` call site, and §10 describes the controls.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit `integrations.spec.ts`:<br>• OAuth state round-trip; rejection of tampered state, wrong key, expired state and malformed tokens<br>• MIME: CR/LF cannot inject headers, encoded subjects, multipart + `In-Reply-To` + only valid custom headers, quoted address lists, Q-decoding, HTML → text<br>• Google: offline consent with the narrow scopes and login hint, code exchange, first sync vs history vs expired history, raw send in thread, 401 → reconnect, event recreated after 404, 410 delete treated as done, 5xx retryable and 403 final, nested parts<br>• Microsoft: tenant URL and scopes, received-time filter, immutable ids, next links, draft + send with only `X-` headers, recipients<br>• Fake: connect, cursor, sent mail visible, revoke → reconnect<br>• Provider selection: live / fake / off | ✅ 18/18 |
+| `pnpm --filter @talentflow/api test` | ✅ 300/300 (38 suites) |
+| `tsc` api (src + tests) and web; eslint on api and touched web files | ✅ 0 errors |
+| `pnpm --filter @talentflow/web build` (route `/settings/integrations`) | ✅ |
+| `test/integrations.e2e-spec.ts`:<br>• both providers listed as `fake`, connect through the callback (303, `ACTIVE`, tokens sealed)<br>• tampered state → `expired`, provider error → no connection, unknown provider 400<br>• only candidate mail linked, with one activity, and a re-read stores nothing new<br>• send goes through the mailbox with the connection recorded, and through the platform when switched off<br>• interview event created for the interviewer, removed and restored by the calendar switch, removed on cancel<br>• connections invisible to and unchangeable by another user (404), and disconnect revokes and deletes<br>• revoked grant → `NEEDS_RECONNECT` | ⏳ written, not yet run (Docker not running) |
+| Playwright `e2e/integrations.spec.ts` (connect Google through the fake consent, switch off "Send from Gmail", Sync now, disconnect) | ⏳ written, not yet run |
+
+### Known limitations
+
+- Real Google and Microsoft calls are covered by request-shape unit tests against stubbed `fetch` only. They need a run against real OAuth apps (Google also requires app verification for the Gmail scopes) before customers connect.
+- Sync is polling, every 5 minutes. It does not use Gmail `watch` (Pub/Sub) or Graph change notifications, and reads the inbox and sent mail only up to 50 to 100 messages per run (the next run continues).
+- Calendar sync is one-way (TalentFlow → calendar). Moving an event in Google or Outlook does not move the interview, and the free/busy lookup for scheduling is not built.
+- Attachments are not copied; the message text is. Mail from an address that becomes a candidate later is not backfilled.
+- One connection per user per provider. Shared or delegated mailboxes are not supported.

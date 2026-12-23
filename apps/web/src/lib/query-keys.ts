@@ -79,6 +79,10 @@ export const queryKeys = {
     publishing: (jobId: string) => ['careers', 'publishing', jobId] as const,
   },
 
+  integrations: {
+    all: ['integrations'] as const,
+    overview: ['integrations', 'overview'] as const,
+  },
   openApi: {
     all: ['open-api'] as const,
     keys: (all: boolean) => ['open-api', 'keys', all] as const,
