@@ -24,6 +24,7 @@ export class EmailProcessor extends WorkerHost {
       template: job.data.template,
       context: job.data.context,
       replyTo: job.data.replyTo,
+      tenantId: job.data.tenantId,
     });
 
     this.logger.debug(`Delivered "${job.data.template}" email (job ${job.id})`);

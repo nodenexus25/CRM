@@ -15,7 +15,7 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   // Workspace packages ship TypeScript sources; Next compiles them in place.
-  transpilePackages: ['@talentflow/ui'],
+  transpilePackages: ['@talentflow/ui', '@talentflow/help'],
   eslint: {
     // Linting runs as its own gate (`pnpm lint`), not during `next build`.
     ignoreDuringBuilds: true,

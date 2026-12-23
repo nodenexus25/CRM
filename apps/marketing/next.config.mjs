@@ -11,7 +11,7 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   images: { unoptimized: true },
-  transpilePackages: ['@talentflow/ui'],
+  transpilePackages: ['@talentflow/ui', '@talentflow/help'],
   eslint: { ignoreDuringBuilds: true },
 };
 

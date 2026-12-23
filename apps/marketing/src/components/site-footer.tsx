@@ -29,6 +29,7 @@ const COLUMNS = [
     links: [
       { label: 'Blog', href: '/blog/' },
       { label: 'Contact sales', href: '/contact/' },
+      { label: 'Help centre', href: '/help/' },
       { label: 'Support', href: `mailto:${site.supportEmail}` },
       { label: 'Legal', href: '/legal/' },
     ],

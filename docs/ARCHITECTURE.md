@@ -132,6 +132,7 @@ talentflow/
 ├── packages/
 │   ├── types/                  # shared Zod schemas + inferred TS types + enums
 │   ├── ui/                     # shared presentational components (token-driven)
+│   ├── help/                   # help-centre catalogue + MDX articles, shared by web and marketing (Phase 5 / Module 8)
 │   └── config/                 # eslint-config, tsconfig, tailwind preset
 ├── docker-compose.yml
 ├── turbo.json

@@ -1,8 +1,10 @@
 'use client';
 
-import { BookOpen, Compass, Inbox, Keyboard, LifeBuoy, MessageSquare, Truck } from 'lucide-react';
+import { articlesForPath } from '@talentflow/help';
+import { Bug, BookOpen, Compass, FileText, Inbox, Keyboard, LifeBuoy, MessageSquare, Truck } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { useMemo, useState } from 'react';
 
 import { MigrationRequestDialog } from '@/components/onboarding/migration-request-dialog';
 import { startProductTour } from '@/components/onboarding/product-tour';
@@ -17,10 +19,15 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
-/** Top-bar help & support widget (Phase 5 / Module 3). */
+/**
+ * Top-bar help & support widget (Phase 5 / Modules 3 and 8): articles about
+ * the current screen, the help centre, the tour, and the ways to reach us.
+ */
 export function HelpMenu() {
-  const [supportOpen, setSupportOpen] = useState(false);
+  const pathname = usePathname();
+  const [support, setSupport] = useState<null | 'QUESTION' | 'PROBLEM'>(null);
   const [migrationOpen, setMigrationOpen] = useState(false);
+  const forThisPage = useMemo(() => (pathname.startsWith('/help') ? [] : articlesForPath(pathname).slice(0, 3)), [pathname]);
 
   return (
     <>
@@ -30,7 +37,20 @@ export function HelpMenu() {
             <LifeBuoy className="size-4" aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuContent align="end" className="w-64">
+          {forThisPage.length ? (
+            <>
+              <DropdownMenuLabel>Help for this page</DropdownMenuLabel>
+              {forThisPage.map((article) => (
+                <DropdownMenuItem key={article.slug} asChild>
+                  <Link href={`/help/${article.slug}`}>
+                    <FileText className="size-4" aria-hidden="true" /> {article.title}
+                  </Link>
+                </DropdownMenuItem>
+              ))}
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <DropdownMenuLabel>Help</DropdownMenuLabel>
           <DropdownMenuItem asChild>
             <Link href="/help">
@@ -45,8 +65,11 @@ export function HelpMenu() {
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuLabel>Talk to us</DropdownMenuLabel>
-          <DropdownMenuItem onSelect={() => setSupportOpen(true)}>
+          <DropdownMenuItem onSelect={() => setSupport('QUESTION')}>
             <MessageSquare className="size-4" aria-hidden="true" /> Contact support
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setSupport('PROBLEM')}>
+            <Bug className="size-4" aria-hidden="true" /> Report a problem
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setMigrationOpen(true)}>
             <Truck className="size-4" aria-hidden="true" /> Request assisted migration
@@ -59,7 +82,13 @@ export function HelpMenu() {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <SupportDialog open={supportOpen} onOpenChange={setSupportOpen} />
+      <SupportDialog
+        open={support !== null}
+        onOpenChange={(open) => {
+          if (!open) setSupport(null);
+        }}
+        defaultCategory={support ?? 'QUESTION'}
+      />
       <MigrationRequestDialog open={migrationOpen} onOpenChange={setMigrationOpen} />
     </>
   );

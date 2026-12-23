@@ -94,6 +94,8 @@ export interface AppConfig {
     user?: string;
     password?: string;
     from: string;
+    /** Postal address in every email footer (anti-spam laws expect one on commercial mail). */
+    companyAddress: string | null;
     mailpitUiUrl: string;
     trackingSecret: string;
     webhookSecret: string | null;
@@ -279,6 +281,7 @@ export function configuration(): AppConfig {
       user: env.SMTP_USER || undefined,
       password: env.SMTP_PASSWORD || undefined,
       from: env.MAIL_FROM ?? 'TalentFlow <no-reply@talentflow.local>',
+      companyAddress: env.MAIL_COMPANY_ADDRESS?.trim() || null,
       mailpitUiUrl: env.MAILPIT_UI_URL ?? 'http://localhost:8035',
       trackingSecret:
         env.EMAIL_TRACKING_SECRET ||

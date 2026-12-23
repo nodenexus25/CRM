@@ -51,7 +51,7 @@ DECLARE
     -- Phase 5: billing
     'billing_details', 'coupon_redemptions', 'cancellation_feedback',
     -- Phase 5: onboarding & support
-    'sample_records', 'support_tickets',
+    'sample_records', 'support_tickets', 'support_ticket_messages',
     -- Phase 5: account security & compliance
     'user_two_factors', 'trusted_devices', 'tenant_security_policies', 'data_export_jobs',
     'erasure_records', 'tenant_deletion_requests',

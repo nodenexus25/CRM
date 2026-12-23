@@ -65,6 +65,7 @@ export const envSchema = z
     SMTP_USER: z.string().trim().optional(),
     SMTP_PASSWORD: z.string().trim().optional(),
     MAIL_FROM: z.string().trim().default('TalentFlow <no-reply@talentflow.local>'),
+    MAIL_COMPANY_ADDRESS: z.string().trim().max(300).optional(),
     MAILPIT_UI_URL: z.string().trim().default('http://localhost:8035'),
     /** HMAC key for open/click/unsubscribe links; derived from JWT_ACCESS_SECRET when unset. */
     EMAIL_TRACKING_SECRET: z.string().trim().min(32).optional(),

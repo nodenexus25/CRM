@@ -182,6 +182,38 @@ test.describe('marketing site', () => {
     await expect(page.locator('#tf-analytics')).toHaveCount(0);
   });
 
+  test('help centre: 25 articles by category, search, article pages in the sitemap', async ({ page, request }) => {
+    await declineAnalytics(page);
+    await page.goto('/help/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('How can we help?');
+    await expect(page.locator('main a[href^="/help/"]')).toHaveCount(25);
+    await page.getByLabel('Search the help centre').fill('gstin');
+    const results = page.getByTestId('help-results');
+    await expect(results.getByRole('link').first()).toContainText('Payments and GST invoices');
+    await page.getByLabel('Search the help centre').fill('zzzz nothing');
+    await expect(page.getByText('No article matches')).toBeVisible();
+
+    await page.goto('/help/two-factor-authentication/');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Two-factor sign-in');
+    await expect(page.getByRole('note')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Workspace security policy' }).first()).toHaveAttribute('href', '/help/workspace-security-policy/');
+    const types = await page.locator('script[type="application/ld+json"]').evaluateAll((nodes) =>
+      nodes.flatMap((node) => (JSON.parse(node.textContent ?? '{}')['@graph'] ?? []).map((entry: { '@type': string }) => entry['@type'])),
+    );
+    expect(types).toEqual(expect.arrayContaining(['TechArticle', 'BreadcrumbList']));
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/help\/two-factor-authentication\/$/);
+
+    // A tip renders as a note, not as the draft/legal warning.
+    await page.goto('/help/set-up-your-workspace/');
+    await expect(page.getByRole('note')).toContainText('Load sample data');
+    await expect(page.getByTestId('draft-banner')).toHaveCount(0);
+
+    const sitemap = await (await request.get('/sitemap.xml')).text();
+    expect(sitemap).toContain('/help/</loc>');
+    expect(sitemap).toContain('/help/export-and-delete-data/</loc>');
+    expect((await request.get('/help/not-an-article/')).status()).toBe(404);
+  });
+
   test('unknown pages get the 404 page with status 404', async ({ page }) => {
     await declineAnalytics(page);
     const response = await page.goto('/no-such-page/');

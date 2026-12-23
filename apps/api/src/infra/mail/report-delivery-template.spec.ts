@@ -1,14 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
-import Handlebars from 'handlebars';
+import { renderEmail } from './email-renderer';
 
 /**
  * The scheduled-report email as rendered. External recipients (no workspace
  * account) get no link into the app — by design, they could not sign in — and
  * a footer that says which workspace the report was generated for.
  */
-const template = Handlebars.compile(readFileSync(join(__dirname, 'templates', 'report-delivery.hbs'), 'utf8'));
+const template = (context: Record<string, unknown>) => renderEmail('report-delivery', context).html;
 
 const base = {
   appName: 'TalentFlow',

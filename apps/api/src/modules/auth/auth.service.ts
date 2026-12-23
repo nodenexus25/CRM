@@ -52,6 +52,7 @@ import { sha256Hex } from '@/modules/security/crypto.util';
 import { ipAllowed } from '@/modules/security/ip-allowlist';
 import { PasswordPolicyService } from '@/modules/security/password-policy.service';
 import { SecurityPolicyService } from '@/modules/security/security-policy.service';
+import { SecurityNoticesService } from '@/modules/security/security-notices.service';
 import { SessionsService } from '@/modules/security/sessions.service';
 import { TwoFactorService } from '@/modules/security/two-factor.service';
 import { describeUserAgent } from '@/modules/security/user-agent';
@@ -138,6 +139,7 @@ export class AuthService {
     private readonly twoFactor: TwoFactorService,
     private readonly sessions: SessionsService,
     private readonly redis: RedisService,
+    private readonly notices: SecurityNoticesService,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -414,6 +416,9 @@ export class AuthService {
       });
       if (input.rememberDevice && !challenge.platform) {
         result.trustedDevice = await this.rememberDevice(user.id, user.tenantId, meta);
+      }
+      if (method === 'recovery') {
+        await this.notices.notify(user.id, 'recovery_code_used', { ip: meta.ip, userAgent: meta.userAgent });
       }
 
       await this.audit.record({
@@ -988,6 +993,10 @@ export class AuthService {
   ): Promise<AuthResult> {
     const familyId = options.familyId ?? randomUUID();
     const refreshTokenId = randomUUID();
+    // A fresh sign-in (not a refresh) from a kind of browser this account has
+    // never used gets a security email. Checked before this session's row exists.
+    const freshSignIn = Boolean(options.meta) && !options.familyId && !options.replaceTokenId;
+    const newDevice = freshSignIn ? await this.notices.isNewDevice(user.id, options.meta?.userAgent).catch(() => false) : false;
 
     const access = await this.tokens.issueAccessToken({
       sub: user.id,
@@ -1017,6 +1026,10 @@ export class AuthService {
         authMethod: options.authMethod ?? null,
       },
     });
+
+    if (newDevice) {
+      await this.notices.notify(user.id, 'new_sign_in', { ip: options.meta?.ip, userAgent: options.meta?.userAgent });
+    }
 
     if (options.replaceTokenId) {
       await this.prisma.client.refreshToken.update({

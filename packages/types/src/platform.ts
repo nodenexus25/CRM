@@ -311,3 +311,20 @@ export interface PlatformAuditItem {
   isImpersonated: boolean;
   ipAddress: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Console → Emails: previews of the transactional set (Phase 5 / Module 8)
+// ---------------------------------------------------------------------------
+
+export interface TemplateEmailSummary {
+  template: string;
+  description: string;
+  subject: string;
+  /** Carries the workspace's logo and colour; otherwise TalentFlow's. */
+  workspaceBranded: boolean;
+}
+
+export interface TemplateEmailPreview extends TemplateEmailSummary {
+  html: string;
+  text: string;
+}

@@ -1,23 +1,30 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma, SupportTicket } from '@prisma/client';
+import type { Prisma, SupportTicket, SupportTicketMessage } from '@prisma/client';
 import {
   MIGRATION_SOURCE_LABELS,
   SUPPORT_TICKET_CATEGORY_LABELS,
+  SUPPORT_TICKET_STATUS_LABELS,
   supportTicketReference,
   type CreateSupportTicketRequest,
   type MigrationSource,
+  type ReplySupportTicketRequest,
+  type SupportMessageAuthorType,
+  type SupportTicketDetail,
   type SupportTicketItem,
+  type SupportTicketMessageItem,
 } from '@talentflow/types';
 
 import { AuditService } from '@/common/audit/audit.service';
-import { ForbiddenError, NotFoundError } from '@/common/errors/domain-errors';
+import { ConflictError, ForbiddenError, NotFoundError } from '@/common/errors/domain-errors';
 import { requestContext } from '@/common/request-context';
 import type { AppConfig } from '@/config/configuration';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { EmailQueueService } from '@/infra/queue/email-queue.service';
 
-type TicketWithAuthor = SupportTicket & { createdBy: { id: string; firstName: string; lastName: string } | null };
+export type TicketWithAuthor = SupportTicket & { createdBy: { id: string; firstName: string; lastName: string } | null };
+
+const AUTHOR = { createdBy: { select: { id: true, firstName: true, lastName: true } } } as const;
 
 /**
  * Requests to the TalentFlow team: assisted migrations (Module 3) and the
@@ -58,8 +65,9 @@ export class SupportService {
         details: input.details as Prisma.InputJsonValue,
         contactEmail,
         createdById: userId,
+        lastCustomerMessageAt: new Date(),
       },
-      include: { createdBy: { select: { id: true, firstName: true, lastName: true } } },
+      include: AUTHOR,
     });
 
     const reference = supportTicketReference(ticket.number);
@@ -120,14 +128,70 @@ export class SupportService {
     return tickets.map(toItem);
   }
 
-  async get(id: string): Promise<SupportTicketItem> {
+  /** The ticket and its conversation; staff-only notes are never included. */
+  async get(id: string): Promise<SupportTicketDetail> {
     requireTenant();
     const ticket = await this.prisma.client.supportTicket.findFirst({
       where: { id },
-      include: { createdBy: { select: { id: true, firstName: true, lastName: true } } },
+      include: { ...AUTHOR, messages: { where: { internal: false }, orderBy: { createdAt: 'asc' } } },
     });
     if (!ticket) throw new NotFoundError('Support request', id);
-    return toItem(ticket);
+    return { ...toItem(ticket), messages: ticket.messages.map(toMessage) };
+  }
+
+  /**
+   * A reply from the workspace. It reopens a ticket that was waiting on the
+   * customer or resolved, and goes to the support inbox with the reference in
+   * the subject so it threads with the original email. A closed ticket takes
+   * no more replies: open a new request instead.
+   */
+  async reply(id: string, input: ReplySupportTicketRequest): Promise<SupportTicketDetail> {
+    const tenantId = requireTenant();
+    const userId = requestContext.userId ?? null;
+    const ticket = await this.prisma.client.supportTicket.findFirst({ where: { id }, include: { tenant: { select: { name: true } } } });
+    if (!ticket) throw new NotFoundError('Support request', id);
+    if (ticket.status === 'CLOSED') {
+      throw new ConflictError('This request is closed. Open a new one from Help → Contact support.');
+    }
+    const user = userId
+      ? await this.prisma.client.user.findFirst({ where: { id: userId }, select: { email: true, firstName: true, lastName: true } })
+      : null;
+    const authorName = user ? `${user.firstName} ${user.lastName}`.trim() : 'Customer';
+    const now = new Date();
+
+    await this.prisma.client.$transaction([
+      this.prisma.client.supportTicketMessage.create({
+        data: { tenantId, ticketId: id, authorType: 'CUSTOMER', authorUserId: userId, authorName, body: input.body },
+      }),
+      this.prisma.client.supportTicket.update({
+        where: { id },
+        data: {
+          lastCustomerMessageAt: now,
+          ...(ticket.status === 'WAITING_ON_CUSTOMER' || ticket.status === 'RESOLVED' ? { status: 'OPEN', resolvedAt: null } : {}),
+        },
+      }),
+    ]);
+
+    const reference = supportTicketReference(ticket.number);
+    await this.mail.enqueue({
+      to: this.config.get('onboarding', { infer: true }).supportEmail,
+      replyTo: user?.email ?? ticket.contactEmail,
+      subject: `Re: [${reference}] ${ticket.subject} — ${ticket.tenant.name}`,
+      template: 'support-ticket',
+      context: {
+        reference,
+        heading: `New reply from ${ticket.tenant.name}`,
+        intro: `${authorName} (${user?.email ?? ticket.contactEmail}) replied on ${reference}.`,
+        rows: [
+          { label: 'Subject', value: ticket.subject },
+          { label: 'Status', value: SUPPORT_TICKET_STATUS_LABELS[ticket.status === 'WAITING_ON_CUSTOMER' || ticket.status === 'RESOLVED' ? 'OPEN' : ticket.status] },
+        ],
+        message: input.body,
+      },
+      tenantId,
+    });
+    await this.audit.record({ action: 'UPDATE', entity: 'SupportTicket', entityId: id, description: `Replied on ${reference}` });
+    return this.get(id);
   }
 }
 
@@ -153,10 +217,12 @@ function detailRows(input: CreateSupportTicketRequest): { label: string; value: 
     ...(details.userAgent ? [{ label: 'Browser', value: details.userAgent }] : []),
     ...(details.appVersion ? [{ label: 'App version', value: details.appVersion }] : []),
     ...(details.requestId ? [{ label: 'Request id', value: details.requestId }] : []),
+    ...(details.lastError ? [{ label: 'Last error', value: details.lastError }] : []),
+    ...(details.errorDigest ? [{ label: 'Error digest', value: details.errorDigest }] : []),
   ];
 }
 
-function toItem(ticket: TicketWithAuthor): SupportTicketItem {
+export function toItem(ticket: TicketWithAuthor): SupportTicketItem {
   return {
     id: ticket.id,
     reference: supportTicketReference(ticket.number),
@@ -172,6 +238,19 @@ function toItem(ticket: TicketWithAuthor): SupportTicketItem {
     createdAt: ticket.createdAt.toISOString(),
     updatedAt: ticket.updatedAt.toISOString(),
     resolvedAt: ticket.resolvedAt?.toISOString() ?? null,
+    lastCustomerMessageAt: ticket.lastCustomerMessageAt?.toISOString() ?? null,
+    lastStaffMessageAt: ticket.lastStaffMessageAt?.toISOString() ?? null,
+  };
+}
+
+export function toMessage(message: SupportTicketMessage): SupportTicketMessageItem {
+  return {
+    id: message.id,
+    authorType: message.authorType as SupportMessageAuthorType,
+    authorName: message.authorName,
+    body: message.body,
+    internal: message.internal,
+    createdAt: message.createdAt.toISOString(),
   };
 }
 

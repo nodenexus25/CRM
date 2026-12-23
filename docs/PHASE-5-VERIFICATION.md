@@ -636,3 +636,74 @@ The Playwright suite builds the export against an API port nothing listens on an
 - One social card for every page; no per-post images.
 - Old hashed assets are never deleted from the bucket (kept for open tabs). They are small; add a lifecycle rule if that ever matters.
 - Lighthouse has not been run. The pages are static, ship 103–160 kB of first-load JS, and load no web fonts or third-party scripts before consent.
+
+---
+
+## Module 8 — Support & launch (2026-12-23)
+
+### What shipped
+
+- **Help centre** (`packages/help`, new workspace package `@talentflow/help`):
+  - a browser-safe catalogue of 25 articles in 7 categories, with app paths and keywords, plus `articlesForPath` (longest prefix first) and `searchHelp` (every word must match; title hits rank first);
+  - `@talentflow/help/server` loads the MDX in `content/` and refuses a file whose front-matter title differs from the catalogue;
+  - 25 articles, each checked against the code: roles and scopes, seats taken by pending invites, sample data counting toward limits, job and stage types, search syntax (`websearch_to_tsquery`), submission, interview, offer and placement states, email limits, dashboards and TV mode, goals, trial, grace and cooling-off periods, 2FA and recovery codes, export and erasure;
+  - rendered statically in both apps (`generateStaticParams`, `dynamicParams = false`), so there is no file read at run time.
+- **Marketing** `/help/` and `/help/<slug>/`: search, categories, related articles, TechArticle + BreadcrumbList JSON-LD, canonicals, a sitemap entry and a footer link.
+- **In-app** `/help` and `/help/<slug>`: the same articles with in-app links. The help menu gains "Help for this page" (top 3 for the current path) and "Report a problem". Each article ends with "Still stuck?", which opens the support dialog with the subject filled in.
+- **Report a problem**:
+  - `lib/last-error.ts` keeps the last API failure for 30 minutes. It ignores expected answers (401, 402, 409, 422, 429, validation errors) and the support endpoint itself;
+  - the dialog attaches the request id, the last error and, from the new `(app)/error.tsx` boundary, the error digest. The user sees exactly what is sent.
+- **Ticket conversations**:
+  - new `SupportTicketMessage` model (migration `20261228090000_phase5_support`, tenant-scoped, in `rls.sql` and `TENANT_MODELS`), plus `lastCustomerMessageAt` / `lastStaffMessageAt` on tickets;
+  - customers: `GET /support/tickets/:id` (internal notes never returned) and `POST /support/tickets/:id/messages`. A reply reopens a ticket that is waiting on them or resolved, emails the support inbox and is audited. A closed ticket refuses replies (409);
+  - `/support` rows open a drawer (`?ticket=` deep link, which the reply email uses) with the thread and a reply box.
+- **Console → Support** (`/admin/support`, `SupportAdminController`, `SuperAdminGuard`):
+  - lists every workspace's tickets with search (TF number, subject, email, workspace), state and category filters, and "waiting on us";
+  - the drawer shows status, diagnostics and the thread. Staff can send a reply (emails the contact and sets *Waiting on you* by default) or add an internal note;
+  - resolving emails the customer, and every action is audited in the ticket's workspace.
+- **Transactional email set**:
+  - `email-renderer.ts`: an isolated Handlebars instance, a shared `layout` partial (preheader, header with the logo or name, footer with the reason and `MAIL_COMPANY_ADDRESS`) and a `button` helper with a readable text colour. Every email has a plain-text part;
+  - all 13 templates moved onto the layout, plus a new `security-alert`;
+  - workspace branding (logo and colour) for the six emails a workspace sends to its own people or clients: invite, task assigned and reminder, goal update, report delivery and export ready. Only `http(s)` logos and `#RRGGBB` colours are accepted. `EmailBrandingService` reads the tenant through `asSystem` and caches it for 60 s.
+- **Console → Emails** (`/admin/emails`): every template rendered from sample data in a sandboxed iframe, with HTML and plain-text tabs, and branded templates shown with a sample workspace brand.
+- **Security notices** (`SecurityNoticesService`): emails for 2FA turned on, off or reset; recovery codes renewed or used; and a sign-in from a browser not seen in the user's last 50 sessions. A user's first sign-in sends nothing, and a failure to send never blocks the action.
+- **Launch**:
+  - `LAUNCH-CHECKLIST.md` gains "Support, help centre & email" and "Launch day" (go/no-go at T-7, T-1, launch smoke test, first week);
+  - `MAIL_COMPANY_ADDRESS` added to `.env.example`, `deploy/vps/.env.example` and DEPLOYMENT.md;
+  - `packages/help` added to the web Dockerfile and ARCHITECTURE.md.
+
+### Deviations from the plan
+
+- **No inbound email.** Customers reply in the app; the reply email links straight to the ticket. Parsing replies sent by email (SES inbound → ticket) is listed in the LAUNCH-CHECKLIST as a later step.
+- **No screenshot upload** on "Report a problem". The request id, last error and digest locate the failure in the logs, and the user can attach files when staff ask.
+- **Help is not a CMS.** Articles are MDX in the repo, like the blog, and a rebuild publishes them.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `packages/help` tests (25 articles, files match the catalogue, internal links resolve, allowed components only, `articlesForPath`, `searchHelp`) | ✅ 7/7 |
+| Unit: `email-renderer.spec.ts`, `support-admin.service.spec.ts` (5), `security-notices.service.spec.ts` (4), `report-delivery-template.spec.ts` | ✅ |
+| `pnpm typecheck` / `pnpm lint` / `pnpm test` | ✅ 7/7 · 0 errors (warnings: types 4, api 468, web 1) · api 208/208, help 7/7 |
+| `prisma validate` + `migrate diff` against the previous schema | ✅ |
+| `pnpm build` marketing / web | ✅ marketing: `/help` + 25 article pages · web: 91 static pages including `/help/[slug]` ×25, `/admin/support`, `/admin/emails` |
+| Playwright `apps/marketing/e2e` (adds: 25 articles by category, search, article pages in the sitemap) | ✅ 9/9 |
+| `test/support.e2e-spec.ts` (conversation both ways, internal notes hidden, closed refuses, isolation between workspaces, console access 401/403, email previews) | ⏳ written, **not yet run** (Docker not running) |
+| `test/security-notices.e2e-spec.ts` (new browser alert, first sign-in silent, 2FA on, recovery codes renewed) | ⏳ written, not yet run |
+| Playwright `onboarding.spec.ts` (help for this page, help search, Report a problem, `/support` reply) and `platform.spec.ts` (console reply → *Waiting on you*, email preview) | ⏳ written, not yet run (needs the API and database) |
+| `[ext]` support inbox and rota, a legal review of the articles, a real-inbox render check (Gmail, Outlook, Apple Mail) | LAUNCH-CHECKLIST.md §Support, help centre & email |
+
+### Known limitations
+
+- Help search is client-side over titles, summaries and keywords, not the article bodies. With 25 articles that is enough; a search index can come with the CMS.
+- An email client that blocks images shows the workspace name instead of the logo; the brand colour still applies.
+- "New browser" compares browser and OS labels, not a device fingerprint. A browser upgrade on the same machine does not trigger an alert, but a second Chrome profile does not either.
+
+---
+
+## Phase 5 close-out (2026-12-23)
+
+All nine items (Modules 0–8) are delivered on `phase-5`. Every module passes typecheck, lint, unit tests and the build.
+
+- **Not yet run:** the database-backed suites from Modules 7 and 8 (`marketing`, `support` and `security-notices` e2e specs, and the new Playwright steps). Docker Desktop was not running on this machine, and starting it would bring up other projects' containers. Run `pnpm test:e2e` with the stack up before tagging `v0.5.0`.
+- **`[ext]`:** everything that needs a live account (Razorpay and Stripe live keys, SES production access, DNS and certificates, Turnstile, Plausible, Sentry, the legal review) is code plus runbook, collected in `LAUNCH-CHECKLIST.md`.

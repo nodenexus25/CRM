@@ -13,6 +13,7 @@
     "clean": "rimraf .next out .turbo"
   },
   "dependencies": {
+    "@talentflow/help": "workspace:*",
     "@talentflow/types": "workspace:*",
     "@talentflow/ui": "workspace:*",
     "clsx": "^2.1.1",

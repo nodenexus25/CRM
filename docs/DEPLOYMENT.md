@@ -70,6 +70,7 @@ Scale the two independently: a slow PDF or a burst of bulk email never takes HTT
 | `REDIS_URL` | `rediss://:<token>@<host>:6379` on ElastiCache (TLS); `redis://:<password>@redis:6379` on the VPS |
 | `S3_*` | AWS: endpoint `https://s3.<region>.amazonaws.com`, `S3_FORCE_PATH_STYLE=false`, both keys **empty** to use the task role |
 | `SMTP_*`, `MAIL_FROM` | SES SMTP credentials; `SES_CONFIGURATION_SET`, `SES_SNS_TOPIC_ARNS` (§5) |
+| `MAIL_COMPANY_ADDRESS` | the postal address printed in every email footer (one line) |
 | `LOG_FORMAT`, `LOG_LEVEL` | `json` (the default in production), `info` |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` | optional; `0.05` traces in production |
 | `TURNSTILE_SECRET_KEY` + `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Cloudflare Turnstile on signup and forgot-password |

@@ -4,6 +4,7 @@ import type { ApiErrorBody, ApiSuccess } from '@talentflow/types';
 
 import { ApiError } from './api-error';
 import { apiBaseUrl } from './env';
+import { rememberApiFailure } from './last-error';
 
 /** JavaScript-readable cookie the API rotates on every token issue/refresh. */
 const CSRF_COOKIE_NAME = 'tf_csrf';
@@ -190,6 +191,9 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   const payload = await parseBody(response);
   if (!response.ok) {
     const error = toApiError(payload, response.status);
+    if (path !== '/support/tickets') {
+      rememberApiFailure({ requestId: error.requestId, status: response.status, code: String(error.code), path });
+    }
     // 402: plan limit, missing feature or read-only workspace. The shell's
     // <UpgradePrompt> explains it once, wherever the request came from.
     if (response.status === 402 && typeof window !== 'undefined') {

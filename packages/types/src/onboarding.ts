@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { importEntityTypeSchema } from './enums';
-import { currencySchema, dateFormatSchema, timezoneSchema } from './common';
+import { currencySchema, dateFormatSchema, paginationQuerySchema, timezoneSchema } from './common';
 
 // ---------------------------------------------------------------------------
 // Workspace URLs
@@ -385,6 +385,10 @@ export const problemDetailsSchema = z.object({
   userAgent: z.string().trim().max(400).optional(),
   appVersion: z.string().trim().max(40).optional(),
   requestId: z.string().trim().max(80).optional(),
+  /** `"500 INTERNAL_ERROR on /jobs"`: what the last failed call was. */
+  lastError: z.string().trim().max(200).optional(),
+  /** The Next.js error boundary's digest, when reported from an error screen. */
+  errorDigest: z.string().trim().max(80).optional(),
   screenshotKey: z.string().trim().max(300).optional(),
 });
 
@@ -418,7 +422,75 @@ export interface SupportTicketItem {
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
+  lastCustomerMessageAt: string | null;
+  lastStaffMessageAt: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Support threads (Phase 5 / Module 8)
+// ---------------------------------------------------------------------------
+
+export const supportMessageAuthorTypeSchema = z.enum(['CUSTOMER', 'STAFF']);
+export type SupportMessageAuthorType = z.infer<typeof supportMessageAuthorTypeSchema>;
+
+export interface SupportTicketMessageItem {
+  id: string;
+  authorType: SupportMessageAuthorType;
+  authorName: string;
+  body: string;
+  /** Staff-only note. Never present in what the workspace receives. */
+  internal: boolean;
+  createdAt: string;
+}
+
+/** A ticket with its conversation: the original request is `body`, replies follow. */
+export interface SupportTicketDetail extends SupportTicketItem {
+  messages: SupportTicketMessageItem[];
+}
+
+/** A customer's reply from the app. Reopens a ticket that was waiting on them or resolved. */
+export const replySupportTicketSchema = z.object({
+  body: z.string().trim().min(2, 'Write a reply').max(5000),
+});
+export type ReplySupportTicketRequest = z.infer<typeof replySupportTicketSchema>;
+
+/** Console → Support: every workspace's tickets. */
+export const adminSupportTicketQuerySchema = paginationQuerySchema.extend({
+  status: supportTicketStatusSchema.optional(),
+  /** `active` = open, in progress or waiting on the customer. */
+  state: z.enum(['active', 'closed']).optional(),
+  category: supportTicketCategorySchema.optional(),
+  tenantId: z.string().trim().min(1).max(64).optional(),
+  q: z.string().trim().max(120).optional(),
+});
+export type AdminSupportTicketQuery = z.infer<typeof adminSupportTicketQuerySchema>;
+
+export interface AdminSupportTicketItem extends SupportTicketItem {
+  tenant: { id: string; name: string; slug: string };
+  messageCount: number;
+  /** True when the customer wrote last (or nobody has answered yet). */
+  awaitingStaff: boolean;
+}
+
+export interface AdminSupportTicketDetail extends AdminSupportTicketItem {
+  messages: SupportTicketMessageItem[];
+}
+
+/** A staff reply (emailed to the requester) or an internal note (never shown to them). */
+export const adminSupportReplySchema = z.object({
+  body: z.string().trim().min(2, 'Write a reply').max(10_000),
+  internal: z.boolean().default(false),
+  /** Status after this message. Default for a reply: waiting on the customer. */
+  status: supportTicketStatusSchema.optional(),
+});
+export type AdminSupportReplyRequest = z.infer<typeof adminSupportReplySchema>;
+export type AdminSupportReplyInput = z.input<typeof adminSupportReplySchema>;
+
+export const updateSupportTicketSchema = z.object({ status: supportTicketStatusSchema });
+export type UpdateSupportTicketRequest = z.infer<typeof updateSupportTicketSchema>;
+
+/** Statuses that count as "still being worked". */
+export const ACTIVE_SUPPORT_TICKET_STATUSES: readonly SupportTicketStatus[] = ['OPEN', 'IN_PROGRESS', 'WAITING_ON_CUSTOMER'];
 
 /** `42` → `TF-000042`. */
 export function supportTicketReference(number: number): string {

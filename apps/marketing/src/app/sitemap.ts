@@ -1,5 +1,7 @@
 import type { MetadataRoute } from 'next';
 
+import { HELP_ARTICLES } from '@talentflow/help';
+
 import { COMPETITORS } from '@/lib/competitors';
 import { changelog, legalDocs, posts } from '@/lib/content';
 import { absolute } from '@/lib/site';
@@ -28,6 +30,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     page('/compare/', 0.5),
     ...COMPETITORS.filter((entry) => entry.compare && entry.reviewed).map((entry) => page(`/compare/${entry.slug}/`, 0.6, entry.checked)),
     page('/contact/', 0.5),
+    page('/help/', 0.6),
+    ...HELP_ARTICLES.map((article) => page(`/help/${article.slug}/`, 0.4)),
     page('/blog/', 0.6, posts()[0]?.meta.date),
     ...posts().map((entry) => page(`/blog/${entry.slug}/`, 0.5, entry.meta.date)),
     page('/changelog/', 0.4, latestChange),

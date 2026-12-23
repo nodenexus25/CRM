@@ -211,6 +211,11 @@ export const queryKeys = {
     audit: (params: Record<string, unknown>) => ['admin', 'audit', params] as const,
     leads: (params: Record<string, unknown>) => ['admin', 'leads', params] as const,
     leadsAll: ['admin', 'leads'] as const,
+    supportTickets: (params: Record<string, unknown>) => ['admin', 'support', 'list', params] as const,
+    supportTicket: (id: string) => ['admin', 'support', 'detail', id] as const,
+    supportAll: ['admin', 'support'] as const,
+    emails: ['admin', 'emails'] as const,
+    email: (template: string) => ['admin', 'emails', template] as const,
   },
 
   platform: {
@@ -309,6 +314,7 @@ export const queryKeys = {
   support: {
     all: ['support'] as const,
     tickets: ['support', 'tickets'] as const,
+    ticket: (id: string) => ['support', 'tickets', id] as const,
   },
   security: {
     all: ['security'] as const,

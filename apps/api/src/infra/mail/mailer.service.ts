@@ -1,13 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import Handlebars from 'handlebars';
 import nodemailer, { type Transporter } from 'nodemailer';
 
 import { ServiceUnavailableError } from '@/common/errors/domain-errors';
 import type { AppConfig } from '@/config/configuration';
+
+import { EmailBrandingService } from './email-branding.service';
+import { renderEmail, type EmailBrand, type RenderedEmail } from './email-renderer';
 
 /** Templates shipped in `src/infra/mail/templates`. */
 export type MailTemplate =
@@ -23,7 +22,8 @@ export type MailTemplate =
   | 'export-ready'
   | 'billing-notice'
   | 'support-ticket'
-  | 'account-notice';
+  | 'account-notice'
+  | 'security-alert';
 
 export interface MailAttachment {
   filename: string;
@@ -39,6 +39,10 @@ export interface SendMailInput {
   replyTo?: string;
   /** Sent inline only (never through the email queue: Redis is no place for files). */
   attachments?: MailAttachment[];
+  /** The workspace the message is about; picks its branding for workspace-branded templates. */
+  tenantId?: string;
+  /** Explicit branding (previews); otherwise resolved from `tenantId`. */
+  brand?: EmailBrand | null;
 }
 
 /**
@@ -58,8 +62,6 @@ export interface SendRawMailInput {
   headers?: Record<string, string>;
 }
 
-const TEMPLATE_DIR = join(__dirname, 'templates');
-
 /**
  * Nodemailer + Handlebars. Locally every message lands in Mailpit
  * (`MAILPIT_UI_URL`), so no external SMTP account is needed to develop.
@@ -73,15 +75,18 @@ export class MailerService {
   private readonly appUrl: string;
   /** SES configuration set that publishes bounces and complaints (Phase 5 / Module 6). */
   private readonly sesConfigurationSet: string | null;
-  /** Compiled templates, cached after first use. */
-  private readonly cache = new Map<MailTemplate, Handlebars.TemplateDelegate>();
+  private readonly companyAddress: string | null;
 
-  constructor(config: ConfigService<AppConfig, true>) {
+  constructor(
+    config: ConfigService<AppConfig, true>,
+    @Optional() private readonly branding?: EmailBrandingService,
+  ) {
     const mail = config.get('mail', { infer: true });
     this.from = mail.from;
     this.appName = config.get('appName', { infer: true });
     this.appUrl = config.get('appUrl', { infer: true });
     this.sesConfigurationSet = config.get('ses', { infer: true })?.configurationSet ?? null;
+    this.companyAddress = mail.companyAddress ?? null;
 
     this.transporter = nodemailer.createTransport({
       host: mail.host,
@@ -99,12 +104,8 @@ export class MailerService {
   }
 
   async send(input: SendMailInput): Promise<void> {
-    const html = this.render(input.template, {
-      appName: this.appName,
-      appUrl: this.appUrl,
-      year: new Date().getFullYear(),
-      ...input.context,
-    });
+    const brand = input.brand !== undefined ? input.brand : await this.branding?.brandFor(input.template, input.tenantId);
+    const { html, text } = this.render(input.template, { subject: input.subject, ...input.context }, brand ?? null);
 
     try {
       await this.transporter.sendMail({
@@ -112,6 +113,7 @@ export class MailerService {
         to: input.to,
         subject: input.subject,
         html,
+        text,
         replyTo: input.replyTo,
         headers: this.providerHeaders(),
         attachments: input.attachments?.map((attachment) => ({
@@ -168,17 +170,19 @@ export class MailerService {
     await this.transporter.verify();
   }
 
-  private render(template: MailTemplate, context: Record<string, unknown>): string {
-    const compiled = this.cache.get(template) ?? this.compile(template);
-    return compiled(context);
-  }
-
-  private compile(template: MailTemplate): Handlebars.TemplateDelegate {
-    const file = join(TEMPLATE_DIR, `${template}.hbs`);
-    const source = readFileSync(file, 'utf8');
-    const compiled = Handlebars.compile(source, { strict: false });
-    this.cache.set(template, compiled);
-    return compiled;
+  /**
+   * HTML and text parts of a shipped template. Public so the console can show
+   * exact previews; `brand` null means TalentFlow's own branding.
+   */
+  render(template: MailTemplate, context: Record<string, unknown>, brand: EmailBrand | null): RenderedEmail {
+    return renderEmail(template, {
+      appName: this.appName,
+      appUrl: this.appUrl,
+      year: new Date().getFullYear(),
+      companyAddress: this.companyAddress,
+      ...context,
+      brand: brand ?? { name: this.appName, color: null, logoUrl: null, isWorkspace: false },
+    });
   }
 }
 

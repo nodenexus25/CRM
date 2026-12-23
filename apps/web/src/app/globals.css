@@ -84,6 +84,57 @@
   }
 }
 
+@layer components {
+  /* Long-form MDX (help articles; same rules as the marketing site). No typography plugin: a few rules suffice. */
+  .prose-tf {
+    @apply max-w-none text-[0.975rem] leading-7 text-foreground;
+  }
+  .prose-tf h2 {
+    @apply mt-10 scroll-mt-24 text-xl font-semibold tracking-tight;
+  }
+  .prose-tf h3 {
+    @apply mt-8 scroll-mt-24 text-base font-semibold;
+  }
+  .prose-tf p,
+  .prose-tf ul,
+  .prose-tf ol,
+  .prose-tf blockquote,
+  .prose-tf table {
+    @apply mt-4;
+  }
+  .prose-tf ul {
+    @apply list-disc space-y-1.5 pl-6;
+  }
+  .prose-tf ol {
+    @apply list-decimal space-y-1.5 pl-6;
+  }
+  .prose-tf a {
+    @apply font-medium text-primary underline underline-offset-4 hover:no-underline;
+  }
+  .prose-tf strong {
+    @apply font-semibold;
+  }
+  .prose-tf code {
+    @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em];
+  }
+  .prose-tf blockquote {
+    @apply border-l-4 border-primary/40 pl-4 text-muted-foreground;
+  }
+  .prose-tf table {
+    @apply w-full border-collapse text-sm;
+  }
+  .prose-tf th,
+  .prose-tf td {
+    @apply border border-border px-3 py-2 text-left align-top;
+  }
+  .prose-tf th {
+    @apply bg-muted font-medium;
+  }
+  .prose-tf hr {
+    @apply my-10;
+  }
+}
+
 @layer utilities {
   .scrollbar-thin {
     scrollbar-width: thin;

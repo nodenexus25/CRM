@@ -2,7 +2,7 @@
 
 Everything that needs an account, money, a signature or a live environment, and so cannot be
 finished from the codebase. Each item names what the code already does and what the owner has to
-do. Items are added module by module (docs/PHASE-5-PLAN.md §0.2); Module 8 completes the list.
+do. Items were added module by module (docs/PHASE-5-PLAN.md §0.2); Module 8 completed the list with support, email and the launch-day runbook at the end.
 
 Legend: `[ ]` to do · `[x]` done · **owner** = needs the business owner · **CA** = needs a chartered accountant · **eng** = engineering, once the account exists
 
@@ -130,3 +130,59 @@ Code: `docker/`, `deploy/vps/`, `deploy/terraform/`, `.github/workflows/deploy.y
 - [ ] **eng** Run k6 `recruiter-day.js` against staging seeded with `pnpm db:seed:load`, using `PROFILE=load` and then `PROFILE=stress`. Record p95/p99 and the error rate in `PHASE-5-VERIFICATION.md`; the thresholds in the script must pass.
 - [ ] **eng** Run Lighthouse on staging (login, candidates list, pipeline) and record the scores.
 - [ ] **owner** Write the incident-communication and personal-data breach-response plan (DPDP Act 2023): who decides, who notifies the Data Protection Board and affected customers, and how fast. Link it from `OPERATIONS.md` §8.
+
+## Support, help centre & email
+
+Code: `packages/help` (articles), `apps/marketing/src/app/help`, `apps/web/src/app/(app)/help`, `apps/api/src/modules/onboarding/support*.ts`, `apps/web/src/components/admin/support-console.tsx`, `apps/api/src/infra/mail/*`.
+
+- [ ] **owner** Read all 25 help articles (`packages/help/content/*.mdx`) against the product as it ships, with the real prices and plan limits in mind, and bump `updated` in each one you check. They avoid hard numbers that are likely to change (prices, limits), but name the 14-day trial, the 7-day payment grace period and the 7-day workspace-deletion cooling-off. Change those if the dunning or deletion windows change.
+- [ ] **owner** Decide who answers support (`SUPPORT_EMAIL`), the hours, and who covers holidays. The app and the emails promise a reply within one business day. Give each person a staff account (Platform console section) so they can reply from **Console → Support**: replies there are emailed and threaded in the customer's app, internal notes are not.
+- [ ] **eng** Inbound email: customers are told they can "reply to this email". Replies reach `SUPPORT_EMAIL` with `[TF-000123]` in the subject, not the ticket thread, because there is no inbound mail parser yet. Until one exists, staff paste the essentials into the console (or answer from the console, which threads it). Either set up a forwarding rule for the support inbox or drop the "reply to this email" footer line in `support-ticket.hbs`.
+- [ ] **eng** Set `MAIL_COMPANY_ADDRESS` (the registered office). It appears in every email footer; commercial-email rules (CAN-SPAM, and Indian TRAI expectations for promotional mail) expect a postal address.
+- [ ] **owner** Review every email in **Console → Emails** (HTML and plain text) for tone and accuracy, once with a workspace that has a logo and a light brand colour, and send one of each to Gmail, Outlook and Apple Mail from staging to check rendering and that none lands in spam (SPF/DKIM/DMARC from the Infrastructure section must be live first).
+- [ ] **eng** Confirm the security emails arrive on staging: turn 2FA on and off, renew recovery codes, sign in from a second browser (expect "New sign-in to your account"), and sign in with a recovery code.
+- [ ] **owner** Decide the support macros (common answers) and the escalation path to engineering for **Report a problem** tickets. Each carries the page, browser, app version and, when there was one, the request id of the last failed call: search the API logs for it (`requestId` in the JSON logs, Sentry tag `request_id`).
+- [ ] **eng** Publish the help centre with the marketing site (`/help/` is in the sitemap). Check that `/help/<slug>/` pages on the apex and `/help/<slug>` inside the app render the same text.
+
+## Launch day
+
+Run in this order. Every earlier section must be done first, or explicitly deferred in writing by the owner.
+
+### T-7 days: go / no-go
+
+- [ ] **eng** Staging has run the release candidate (a `v*` tag) for at least 3 days with no error-rate alarm, and `pnpm test`, `pnpm test:e2e`, the API e2e suites and the marketing Playwright suite are green on that tag in CI.
+- [ ] **eng** The restore drill has been run on staging within the last 30 days (Infrastructure section) and the result is recorded.
+- [ ] **eng** k6 load and stress thresholds passed on staging; Lighthouse ≥ 90 on the recorded pages.
+- [ ] **owner** Legal pages reviewed and set to `status: "reviewed"`; real prices live in the catalogue and the plans snapshot committed.
+- [ ] **owner** Razorpay and Stripe in live mode, one real ₹ payment and one real $ payment made and refunded.
+- [ ] **owner** Support rota, sales inbox owner and `security@` owner named.
+- [ ] **owner** Go / no-go decision written down with the date.
+
+### T-1 day
+
+- [ ] **eng** Freeze: no merges to `main` except launch fixes.
+- [ ] **eng** Production secrets checked against `.env.example`: every required variable set, `BILLING_FAKE_ENABLED` unset, `SECURITY_ENCRYPTION_KEY` stored in the password manager, `MAIL_COMPANY_ADDRESS` set.
+- [ ] **eng** Seeded staff account removed or renamed; real staff accounts have 2FA; `PLATFORM_ADMIN_IP_ALLOWLIST` set.
+- [ ] **eng** Status page and uptime checks green; on-call person and a backup named for the first 72 hours.
+- [ ] **owner** Launch announcement, first blog post and changelog entry ready (not published).
+
+### Launch
+
+- [ ] **eng** Tag the release (`vX.Y.Z`), approve the production deploy, and watch the rollout to healthy.
+- [ ] **eng** Smoke test on production, in a private window:
+  - sign up a new workspace with a real inbox, confirm the email, run the onboarding wizard;
+  - load and remove sample data;
+  - open a job, upload a résumé, move the candidate, submit to a client contact (your own address);
+  - start checkout on the smallest plan and cancel at the provider's page;
+  - send **Report a problem**, answer it from **Console → Support**, and see the reply in the app and the inbox;
+  - open `/help/`, the pricing page and the demo form on the apex.
+- [ ] **eng** Set `MARKETING_INDEXABLE=true` for the production marketing build (if not already), publish, and submit the sitemap.
+- [ ] **owner** Publish the announcement, blog post and changelog.
+
+### First week
+
+- [ ] **eng** Check daily: error rate and p95 (alarms), failed jobs and dead letters (**Console → Failed jobs**), email bounces and complaints (**Console → Deliverability**), billing drift (**Console → Webhooks & drift**).
+- [ ] **owner** Read every support request and demo lead daily; note recurring questions and turn the top three into help-article changes or product fixes.
+- [ ] **eng** After 7 days, run **Recompute now** on the console overview and check MRR and trial counts against the payment providers' dashboards.
+- [ ] **owner** Retrospective at day 7: what broke, what confused people, what to fix first.
+

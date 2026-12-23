@@ -1,3 +1,4 @@
+import { Lightbulb } from 'lucide-react';
 import Link from 'next/link';
 import { MDXRemote } from 'next-mdx-remote/rsc';
 import type { AnchorHTMLAttributes, ComponentProps } from 'react';
@@ -21,14 +22,31 @@ const components: ComponentProps<typeof MDXRemote>['components'] = {
   Note: ({ children }: { children: React.ReactNode }) => <DraftBanner>{children}</DraftBanner>,
 };
 
+/** A tip inside a help article (help articles use `<Note>` for tips, not warnings). */
+function HelpTip({ children }: { children: React.ReactNode }) {
+  return (
+    <div role="note" className="not-prose my-6 flex items-start gap-3 rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
+      <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+const helpComponents: ComponentProps<typeof MDXRemote>['components'] = { ...components, Note: HelpTip };
+
 /**
  * Renders MDX at build time (React Server Component). Content is ours and
- * committed to the repo, never user input.
+ * committed to the repo, never user input. `variant="help"` renders `<Note>`
+ * as a tip rather than the draft/legal warning.
  */
-export function Mdx({ source }: { source: string }) {
+export function Mdx({ source, variant = 'default' }: { source: string; variant?: 'default' | 'help' }) {
   return (
     <div className="prose-tf">
-      <MDXRemote source={source} components={components} options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }} />
+      <MDXRemote
+        source={source}
+        components={variant === 'help' ? helpComponents : components}
+        options={{ mdxOptions: { remarkPlugins: [remarkGfm] } }}
+      />
     </div>
   );
 }

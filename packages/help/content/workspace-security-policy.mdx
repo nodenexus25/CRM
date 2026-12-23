@@ -1,0 +1,32 @@
+---
+title: "Workspace security policy"
+updated: "2026-12-24"
+---
+
+**Administration → Security policy** sets rules for everyone in the workspace. Workspace admins can change it. Every change is recorded in the audit log.
+
+## Require two-factor sign-in
+
+Turn on **Require 2FA** and every member must set up an authenticator app before they can work. The screen shows how many members have not set it up yet, so you can warn them first. See [Two-factor sign-in](/help/two-factor-authentication/).
+
+## Passwords
+
+- **Minimum length**: 10 characters at least; longer is better than complex.
+- **Breached-password check**: refuses passwords that appear in known data breaches. The check is anonymous: only the first five characters of a hash of the password leave our servers, never the password.
+- **Maximum age**: optionally make people change their password every so many days. Modern guidance is not to force regular changes unless there is a reason, so this is off by default.
+
+## Session length
+
+Sign everyone out after a number of days, however active they are. Shorter sessions suit shared offices; longer ones suit a remote team on their own laptops.
+
+## IP allowlist
+
+Allow sign-in only from listed addresses or ranges, for example your office's fixed IP or your VPN (`203.0.113.0/24`). The page shows your current address and warns you before you save a list that would lock you out. People signing in from anywhere else are refused, with a message saying the workspace restricts where it can be used from.
+
+## Single sign-on (SSO)
+
+SAML and OIDC settings can be entered on Enterprise, but sign-in through your identity provider is set up together with our team. Contact us to schedule it.
+
+## Audit log
+
+Admins can review and export the audit log: sign-ins, changes to records and settings, exports and permission changes, with who, when and from where. How long it is kept depends on your plan; you can choose a shorter period on this page.

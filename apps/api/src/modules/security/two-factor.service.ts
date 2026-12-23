@@ -18,6 +18,7 @@ import { PasswordService } from '@/modules/auth/password.service';
 
 import { decryptSecret, encryptSecret, sha256Hex } from './crypto.util';
 import { SecurityPolicyService } from './security-policy.service';
+import { SecurityNoticesService } from './security-notices.service';
 import { generateRecoveryCodes, generateTotpSecret, normalizeRecoveryCode, otpauthUri, verifyTotp } from './totp';
 
 interface StoredRecoveryCode {
@@ -42,6 +43,7 @@ export class TwoFactorService {
     private readonly policies: SecurityPolicyService,
     private readonly audit: AuditService,
     private readonly config: ConfigService<AppConfig, true>,
+    private readonly notices: SecurityNoticesService,
   ) {}
 
   private get key(): Buffer {
@@ -96,6 +98,7 @@ export class TwoFactorService {
       },
     });
     await this.audit.record({ action: 'UPDATE', entity: 'User', entityId: userId, description: 'Turned on two-factor authentication' });
+    await this.notices.notify(userId, 'two_factor_on');
     return { recoveryCodes };
   }
 
@@ -109,6 +112,7 @@ export class TwoFactorService {
       data: { lastUsedStep: step, recoveryCodes: hashCodes(recoveryCodes) as unknown as Prisma.InputJsonValue },
     });
     await this.audit.record({ action: 'UPDATE', entity: 'User', entityId: userId, description: 'Generated new 2FA recovery codes' });
+    await this.notices.notify(userId, 'recovery_codes');
     return { recoveryCodes };
   }
 
@@ -128,6 +132,7 @@ export class TwoFactorService {
     await this.prisma.client.userTwoFactor.delete({ where: { userId } });
     await this.prisma.client.trustedDevice.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
     await this.audit.record({ action: 'UPDATE', entity: 'User', entityId: userId, description: 'Turned off two-factor authentication' });
+    await this.notices.notify(userId, 'two_factor_off');
     return this.status(userId, tenantId);
   }
 
@@ -150,6 +155,7 @@ export class TwoFactorService {
       entityId: targetUserId,
       description: 'Reset two-factor authentication for a member',
     });
+    await this.notices.notify(targetUserId, 'two_factor_reset');
   }
 
   async isEnabled(userId: string): Promise<boolean> {

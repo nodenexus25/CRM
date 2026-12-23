@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -26,6 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api-client';
 import { ApiError } from '@/lib/api-error';
+import { clearApiFailure, lastApiFailure } from '@/lib/last-error';
 import { queryKeys } from '@/lib/query-keys';
 
 type Category = Exclude<SupportTicketCategory, 'MIGRATION'>;
@@ -33,22 +34,41 @@ const CATEGORIES: Category[] = ['QUESTION', 'PROBLEM', 'BILLING', 'FEATURE_REQUE
 
 /**
  * "Contact support" / "Report a problem". The page address, browser and app
- * version are attached automatically so nobody has to describe their setup.
+ * version are attached automatically so nobody has to describe their setup; a
+ * problem report also carries the request id of the last failed API call (or
+ * the error boundary's digest), so support can find the log line.
  */
 export function SupportDialog({
   open,
   onOpenChange,
   defaultCategory = 'QUESTION',
+  defaultSubject = '',
+  errorDigest,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   defaultCategory?: Category;
+  defaultSubject?: string;
+  /** From an error boundary (`error.digest`), when the dialog is opened there. */
+  errorDigest?: string;
 }) {
   const queryClient = useQueryClient();
   const [category, setCategory] = useState<Category>(defaultCategory);
-  const [subject, setSubject] = useState('');
+  const [subject, setSubject] = useState(defaultSubject);
   const [body, setBody] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [failure, setFailure] = useState(() => lastApiFailure());
+
+  // Each opening starts from the caller's defaults and the latest failure.
+  useEffect(() => {
+    if (!open) return;
+    setCategory(defaultCategory);
+    setSubject((current) => current || defaultSubject);
+    setFailure(lastApiFailure());
+  }, [open, defaultCategory, defaultSubject]);
+
+  const isProblem = category === 'PROBLEM';
+  const attachedReference = isProblem ? (failure?.requestId ?? errorDigest) : undefined;
 
   const submit = useMutation({
     mutationFn: () => {
@@ -60,6 +80,9 @@ export function SupportDialog({
           pageUrl: window.location.href.slice(0, 500),
           userAgent: navigator.userAgent.slice(0, 400),
           appVersion: process.env.NEXT_PUBLIC_APP_VERSION || undefined,
+          ...(isProblem && failure?.requestId ? { requestId: failure.requestId.slice(0, 80) } : {}),
+          ...(isProblem && failure ? { lastError: `${failure.status} ${failure.code} on ${failure.path}`.slice(0, 200) } : {}),
+          ...(isProblem && errorDigest ? { errorDigest: errorDigest.slice(0, 80) } : {}),
         },
       };
       return api.post<SupportTicketItem>('/support/tickets', payload);
@@ -67,6 +90,7 @@ export function SupportDialog({
     onSuccess: (ticket) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.support.all });
       toast.success(`Request ${ticket.reference} sent — we reply by email`);
+      if (isProblem) clearApiFailure();
       setSubject('');
       setBody('');
       setErrors({});
@@ -85,7 +109,7 @@ export function SupportDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Contact support</DialogTitle>
+          <DialogTitle>{isProblem ? 'Report a problem' : 'Contact support'}</DialogTitle>
           <DialogDescription>We usually reply within one business day, by email.</DialogDescription>
         </DialogHeader>
         <form
@@ -132,7 +156,15 @@ export function SupportDialog({
               onChange={(event) => setBody(event.target.value)}
             />
             {errors.body ? <p className="text-xs text-destructive">{errors.body}</p> : null}
-            <p className="text-xs text-muted-foreground">The page address and browser are attached for us.</p>
+            <p className="text-xs text-muted-foreground" data-testid="support-diagnostics">
+              The page address and browser are attached for us
+              {attachedReference ? (
+                <>
+                  , with the reference of the last error you saw (<code>{attachedReference}</code>)
+                </>
+              ) : null}
+              .
+            </p>
           </div>
         </form>
         <DialogFooter>

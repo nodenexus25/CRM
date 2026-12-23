@@ -1,6 +1,6 @@
 # TalentFlow — Phase 5 Plan (SaaS, Billing & Launch)
 
-Status: **in progress** · owner: full-stack + platform · depends on: Phase 4 (`v0.4.0`, verified —
+Status: **complete** (2026-12-23, see [`PHASE-5-VERIFICATION.md`](./PHASE-5-VERIFICATION.md)) · owner: full-stack + platform · depends on: Phase 4 (`v0.4.0`, verified —
 see [`PHASE-4-VERIFICATION.md`](./PHASE-4-VERIFICATION.md))
 
 Everything needed to sell TalentFlow to paying customers and run it safely in production: real

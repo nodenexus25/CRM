@@ -1,7 +1,19 @@
-import { Controller, Delete, Get, HttpCode, Patch, Post, Put } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  adminSupportReplySchema,
+  adminSupportTicketQuerySchema,
   createSupportTicketSchema,
+  replySupportTicketSchema,
+  updateSupportTicketSchema,
+  type AdminSupportReplyRequest,
+  type AdminSupportTicketDetail,
+  type AdminSupportTicketItem,
+  type AdminSupportTicketQuery,
+  type Paginated,
+  type ReplySupportTicketRequest,
+  type SupportTicketDetail,
+  type UpdateSupportTicketRequest,
   onboardingProfileSchema,
   onboardingStepUpdateSchema,
   tourParamSchema,
@@ -17,9 +29,11 @@ import { z } from 'zod';
 
 import { AllowWhenReadOnly, AllowWhenSuspended } from '@/common/decorators/entitlements.decorator';
 import { RequirePermissions } from '@/common/decorators/require-permissions.decorator';
-import { ZodBody, ZodParam } from '@/common/decorators/zod.decorator';
+import { ZodBody, ZodParam, ZodQuery } from '@/common/decorators/zod.decorator';
+import { SuperAdminGuard } from '@/common/guards/super-admin.guard';
 
 import { OnboardingService } from './onboarding.service';
+import { SupportAdminService } from './support-admin.service';
 import { SupportService } from './support.service';
 
 const ticketIdParamSchema = z.object({ id: z.string().trim().min(1).max(64) });
@@ -131,9 +145,19 @@ export class SupportController {
 
   @Get(':id')
   @RequirePermissions('tenant:read')
-  @ApiOperation({ summary: 'One support request' })
-  get(@ZodParam(ticketIdParamSchema) params: { id: string }): Promise<SupportTicketItem> {
+  @ApiOperation({ summary: 'One support request with its conversation' })
+  get(@ZodParam(ticketIdParamSchema) params: { id: string }): Promise<SupportTicketDetail> {
     return this.support.get(params.id);
+  }
+
+  @Post(':id/messages')
+  @RequirePermissions('tenant:read')
+  @ApiOperation({ summary: 'Reply on a support request' })
+  reply(
+    @ZodParam(ticketIdParamSchema) params: { id: string },
+    @ZodBody(replySupportTicketSchema) body: ReplySupportTicketRequest,
+  ): Promise<SupportTicketDetail> {
+    return this.support.reply(params.id, body);
   }
 
   @Post()
@@ -141,5 +165,43 @@ export class SupportController {
   @ApiOperation({ summary: 'Open a support request (assisted migration, problem, question…)' })
   create(@ZodBody(createSupportTicketSchema) body: CreateSupportTicketRequest): Promise<SupportTicketItem> {
     return this.support.create(body);
+  }
+}
+
+/** Console → Support: every workspace's requests (Phase 5 / Module 8). */
+@ApiTags('admin')
+@Controller('admin/support/tickets')
+@UseGuards(SuperAdminGuard)
+export class SupportAdminController {
+  constructor(private readonly support: SupportAdminService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Support requests across workspaces, most recently active first' })
+  list(@ZodQuery(adminSupportTicketQuerySchema) query: AdminSupportTicketQuery): Promise<Paginated<AdminSupportTicketItem>> {
+    return this.support.list(query);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'One request with the full thread, internal notes included' })
+  get(@ZodParam(ticketIdParamSchema) params: { id: string }): Promise<AdminSupportTicketDetail> {
+    return this.support.get(params.id);
+  }
+
+  @Post(':id/messages')
+  @ApiOperation({ summary: 'Reply to the requester (emailed) or add an internal note' })
+  reply(
+    @ZodParam(ticketIdParamSchema) params: { id: string },
+    @ZodBody(adminSupportReplySchema) body: AdminSupportReplyRequest,
+  ): Promise<AdminSupportTicketDetail> {
+    return this.support.reply(params.id, body);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Change the status of a request' })
+  update(
+    @ZodParam(ticketIdParamSchema) params: { id: string },
+    @ZodBody(updateSupportTicketSchema) body: UpdateSupportTicketRequest,
+  ): Promise<AdminSupportTicketDetail> {
+    return this.support.update(params.id, body);
   }
 }

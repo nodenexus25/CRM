@@ -65,6 +65,15 @@ test('platform staff reach the console only through the platform sign-in', async
   await page.getByRole('button', { name: 'Turn on' }).click();
   await page.getByRole('button', { name: 'I have saved them' }).click();
 
+  // A support request from the super admin's own workspace, for the Support console step.
+  const problem = `E2E problem ${Date.now().toString(36)}`;
+  await page.getByRole('button', { name: 'Help and support' }).click();
+  await page.getByRole('menuitem', { name: 'Report a problem' }).click();
+  await page.getByRole('dialog').getByLabel('Summary').fill(problem);
+  await page.getByRole('dialog').getByLabel('Details').fill('Export to Excel never finishes for the candidates list.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText(/Request TF-\d{6} sent/)).toBeVisible({ timeout: 30_000 });
+
   try {
     // A normal session is sent to the platform sign-in.
     await page.goto('/admin');
@@ -107,6 +116,27 @@ test('platform staff reach the console only through the platform sign-in', async
     await page.getByLabel('Notes (staff only)').fill('Call booked for Tuesday');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('row', { name: new RegExp(agency) }).getByText('Qualified')).toBeVisible({ timeout: 30_000 });
+
+    // Support (Module 8): reply to the request; it moves to "waiting on you".
+    await page.getByRole('navigation', { name: 'Platform console' }).getByRole('link', { name: 'Support' }).click();
+    await expect(page.getByRole('heading', { name: 'Support' })).toBeVisible();
+    await page.getByRole('button', { name: problem }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByRole('list', { name: 'Conversation' })).toContainText('never finishes');
+    await sheet.getByLabel(/Reply to /).fill('Thanks, we are on it. Does it happen with fewer than 1,000 rows?');
+    await sheet.getByRole('button', { name: 'Send reply' }).click();
+    await expect(page.getByText(/Reply sent to /)).toBeVisible({ timeout: 30_000 });
+    await expect(sheet.locator('#ticket-status')).toContainText('Waiting on you');
+    await page.keyboard.press('Escape');
+
+    // Emails (Module 8): every transactional email previews, HTML and text.
+    await page.getByRole('navigation', { name: 'Platform console' }).getByRole('link', { name: 'Emails' }).click();
+    await expect(page.getByRole('heading', { name: 'Emails' })).toBeVisible();
+    await page.getByRole('button', { name: /Priya Shah invited you to Acme Staffing/ }).click();
+    await expect(page.getByText('Workspace branding')).toBeVisible({ timeout: 30_000 });
+    await expect(page.frameLocator('iframe[title="Preview of invite"]').getByText('Accept invitation')).toBeVisible();
+    await page.getByRole('tab', { name: 'Plain text' }).click();
+    await expect(page.getByText(/Accept invitation \(https:/)).toBeVisible();
 
     // Read-only maintenance shows the banner; staff are not blocked; switch it off again.
     await page.goto('/admin/maintenance');

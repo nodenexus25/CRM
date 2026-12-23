@@ -1,0 +1,17 @@
+{{#> layout}}
+{{#*inline "footer"}}This is a security notice about your {{appName}} account and cannot be turned off.{{/inline}}
+<h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#111827;">{{heading}}</h1>
+<p style="margin:0 0 16px;"> Hi {{firstName}}, {{body}}</p>
+{{#if rows.length}}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;font-size:14px;color:#374151;border-collapse:collapse;">
+  {{#each rows}}
+  <tr>
+    <td style="padding:4px 0;width:34%;color:#6b7280;vertical-align:top;">{{label}}</td>
+    <td style="padding:4px 0;vertical-align:top;">{{value}}</td>
+  </tr>
+  {{/each}}
+</table>
+{{/if}}
+<p style="margin:0 0 20px;">If this was you, there is nothing to do. If it was not, change your password now and review your signed-in devices.</p>
+{{#button securityUrl}}Review account security{{/button}}
+{{/layout}}

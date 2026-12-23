@@ -54,6 +54,7 @@ export class EmailQueueService {
         template: job.template,
         context: job.context,
         replyTo: job.replyTo,
+        tenantId: payload.tenantId,
       });
     }
   }

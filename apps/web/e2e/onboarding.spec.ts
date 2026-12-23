@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 /**
  * Phase 5 / Module 3: signup → wizard (country preset) → sample data →
  * checklist on the dashboard → remove sample data; and the workspace URL.
+ * Module 8: help for this page, the help centre search, Report a problem and
+ * the request's conversation.
  */
 test('a new workspace runs the wizard, explores sample data and removes it', async ({ page }) => {
   const stamp = Date.now().toString(36);
@@ -61,6 +63,34 @@ test('a new workspace runs the wizard, explores sample data and removes it', asy
   await dialog.getByLabel('Details').fill('We run contract and permanent desks and want different stages.');
   await dialog.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText(/Request TF-\d{6} sent/)).toBeVisible({ timeout: 30_000 });
+
+  // Help centre (Module 8): the help menu suggests the articles for this screen.
+  await page.goto('/jobs');
+  await page.getByRole('button', { name: 'Help and support' }).click();
+  await page.getByRole('menuitem', { name: 'Create and manage jobs' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Create and manage jobs' })).toBeVisible({ timeout: 45_000 });
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Help centre' }).click();
+  await page.getByLabel('Search help articles').fill('recovery codes');
+  await expect(page.getByTestId('help-results').getByRole('link').first()).toContainText('Two-factor sign-in');
+
+  // Report a problem, then follow it on "Your requests" and reply.
+  await page.getByRole('button', { name: 'Help and support' }).click();
+  await page.getByRole('menuitem', { name: 'Report a problem' }).click();
+  const report = page.getByRole('dialog');
+  await expect(report.getByRole('heading', { name: 'Report a problem' })).toBeVisible();
+  await expect(report.getByTestId('support-diagnostics')).toContainText('page address and browser');
+  await report.getByLabel('Summary').fill('Pipeline board does not scroll');
+  await report.getByLabel('Details').fill('On a small laptop screen the last stages are cut off and cannot be reached.');
+  await report.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText(/Request TF-\d{6} sent/)).toBeVisible({ timeout: 30_000 });
+
+  await page.goto('/support');
+  await page.getByRole('button', { name: 'Pipeline board does not scroll' }).click();
+  const thread = page.getByRole('dialog');
+  await expect(thread.getByRole('list', { name: 'Conversation' })).toContainText('last stages are cut off');
+  await thread.getByLabel('Reply').fill('It happens in Chrome and Edge.');
+  await thread.getByRole('button', { name: 'Send reply' }).click();
+  await expect(thread.getByRole('list', { name: 'Conversation' })).toContainText('It happens in Chrome and Edge.', { timeout: 30_000 });
 });
 
 test('a workspace URL shows that workspace’s sign-in page', async ({ page }) => {

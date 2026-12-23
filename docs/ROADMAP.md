@@ -134,7 +134,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Background exports (up to 50 000 rows, 7-day links) and scheduled report emails
 - [x] 12-month demo history, load seed and performance check (`perf:check`)
 
-## Phase 5 — SaaS, Billing & Launch
+## Phase 5 — SaaS, Billing & Launch ✅
 - [x] Module 0: restricted runtime role (`talentflow_app`), migrator and audited system roles; `app.tenant_id` on every statement; RLS check in CI; `pnpm audit` high/critical cleared; gitleaks
 - [x] Module 1: versioned plan catalogue (Starter, Growth, Pro, Enterprise), entitlements and limits, usage metering, add-ons, overrides
 - [x] Module 2: `PaymentProvider` (Razorpay + Stripe), trial → checkout → seats → upgrade/downgrade → cancel, dunning, webhooks, GST invoices, Billing settings
@@ -143,7 +143,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Module 5: super admin: SaaS metrics, tenants, health score, feature flags, queues, dead letters, webhooks, maintenance, announcements, platform audit
 - [x] Module 6: production infra: Dockerfiles, Terraform (AWS ap-south-1) + single-VPS Compose/Caddy, CI/CD, backups + restore drill, observability, SES, rate limits, k6
 - [x] Module 7: marketing site (`apps/marketing`): live pricing, comparison pages, demo form, blog/changelog, legal templates, SEO
-- [ ] Module 8: support and launch: help centre, report a problem, branded emails, launch checklist
+- [x] Module 8: support and launch: help centre, report a problem, branded emails, launch checklist
 
 ## Phase 6 — AI & Integrations
 - [ ] AI candidate→job matching with scores (pgvector embeddings)

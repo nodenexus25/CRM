@@ -105,6 +105,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   // Onboarding & support (Phase 5 / Module 3)
   'SampleRecord',
   'SupportTicket',
+  // Support threads (Phase 5 / Module 8)
+  'SupportTicketMessage',
   // Account security & compliance (Phase 5 / Module 4)
   'UserTwoFactor',
   'TrustedDevice',

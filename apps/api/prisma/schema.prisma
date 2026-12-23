@@ -452,10 +452,10 @@ model Plan {
   isPublic  Boolean @default(true)
   sortOrder Int     @default(0)
 
-  stripePriceIdMonthly   String?
-  stripePriceIdYearly    String?
-  razorpayPlanIdMonthly  String?
-  razorpayPlanIdYearly   String?
+  stripePriceIdMonthly  String?
+  stripePriceIdYearly   String?
+  razorpayPlanIdMonthly String?
+  razorpayPlanIdYearly  String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -478,16 +478,16 @@ model PlanVersion {
   /// draft | active | retired. Exactly one `active` per plan.
   status String @default("active")
 
-  trialDays          Int @default(14)
+  trialDays          Int    @default(14)
   /// `PlanPrice[]`: currency × interval, minor units, included seats, provider ids.
-  prices             Json @default("[]")
+  prices             Json   @default("[]")
   /// `PlanLimits`: limit key → number | null (unlimited).
-  limits             Json @default("{}")
+  limits             Json   @default("{}")
   /// `PlanFeatures`: feature key → boolean.
-  features           Json @default("{}")
+  features           Json   @default("{}")
   /// limit key → 'block' | 'allow'. Missing keys block.
-  overage            Json @default("{}")
-  auditRetentionDays Int  @default(90)
+  overage            Json   @default("{}")
+  auditRetentionDays Int    @default(90)
   /// sha256 of the canonical content; the catalogue sync creates a version only when it changes.
   contentHash        String
 
@@ -617,13 +617,13 @@ model UsageAlert {
 }
 
 model Subscription {
-  id       String  @id @default(cuid())
-  tenantId String  @unique
-  planId   String
+  id            String             @id @default(cuid())
+  tenantId      String             @unique
+  planId        String
   /// The plan revision whose limits and prices apply (null = the plan's active version).
   planVersionId String?
-  status   SubscriptionStatus @default(TRIALING)
-  currency String @default("USD")
+  status        SubscriptionStatus @default(TRIALING)
+  currency      String             @default("USD")
 
   provider PaymentProvider @default(MANUAL)
   interval BillingInterval @default(MONTHLY)
@@ -641,20 +641,20 @@ model Subscription {
   providerUpdatedAt      DateTime?
 
   /// When the subscription first went past due (dunning and the read-only grace count from here).
-  pastDueSince DateTime?
+  pastDueSince         DateTime?
   /// Downgrade / interval change scheduled for the period end.
   pendingPlanVersionId String?
   pendingSeats         Int?
   pendingInterval      BillingInterval?
   pendingChangeAt      DateTime?
   /// Lifecycle bookkeeping, so each reminder is sent once.
-  remindersSent        String[]  @default([])
+  remindersSent        String[]         @default([])
   couponCode           String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  tenant   Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   plan        Plan         @relation(fields: [planId], references: [id], onDelete: Restrict)
   planVersion PlanVersion? @relation(fields: [planVersionId], references: [id], onDelete: SetNull)
   invoices    Invoice[]
@@ -669,10 +669,10 @@ model Invoice {
   tenantId       String
   subscriptionId String?
 
-  number      String        @unique
-  status      InvoiceStatus @default(DRAFT)
-  provider    PaymentProvider @default(MANUAL)
-  currency    String        @default("USD")
+  number   String          @unique
+  status   InvoiceStatus   @default(DRAFT)
+  provider PaymentProvider @default(MANUAL)
+  currency String          @default("USD")
 
   subtotalCents Int @default(0)
   taxCents      Int @default(0)
@@ -695,20 +695,20 @@ model Invoice {
   pdfKey            String?
 
   /// GST (India). `taxType`: CGST_SGST | IGST | EXPORT_LUT | NONE.
-  financialYear  String?
-  sequence       Int?
-  taxType        String  @default("NONE")
-  cgstCents      Int     @default(0)
-  sgstCents      Int     @default(0)
-  igstCents      Int     @default(0)
-  sacCode        String?
-  placeOfSupply  String?
-  lutReference   String?
-  sellerGstin    String?
-  buyerName      String?
-  buyerGstin     String?
+  financialYear String?
+  sequence      Int?
+  taxType       String  @default("NONE")
+  cgstCents     Int     @default(0)
+  sgstCents     Int     @default(0)
+  igstCents     Int     @default(0)
+  sacCode       String?
+  placeOfSupply String?
+  lutReference  String?
+  sellerGstin   String?
+  buyerName     String?
+  buyerGstin    String?
   /// Snapshot of the billing address at issue time.
-  buyerAddress   Json?
+  buyerAddress  Json?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -731,9 +731,9 @@ model Invoice {
 // -----------------------------------------------------------------------------
 
 model Tenant {
-  id     String @id @default(cuid())
+  id     String       @id @default(cuid())
   name   String
-  slug   String @unique
+  slug   String       @unique
   status TenantStatus @default(TRIAL)
 
   /// Marks the internal workspace that hosts platform staff. Hidden from the
@@ -758,88 +758,89 @@ model Tenant {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  users             User[]
-  roles             Role[]
-  rolePermissions   RolePermission[]
-  userRoles         UserRole[]
-  teams             Team[]
-  teamMembers       TeamMember[]
-  refreshTokens     RefreshToken[]
-  authTokens        AuthToken[]
-  subscription      Subscription?
-  invoices          Invoice[]
-  clients           Client[]
-  clientContacts    ClientContact[]
-  jobs              Job[]
-  pipelineStages    JobPipelineStage[]
-  jobAssignments    JobAssignment[]
-  skills            Skill[]
-  jobSkills         JobSkill[]
-  candidates        Candidate[]
-  candidateResumes  CandidateResume[]
-  candidateEmails   CandidateEmail[]
-  candidatePhones   CandidatePhone[]
-  experiences       CandidateExperience[]
-  educations        CandidateEducation[]
-  candidateSkills   CandidateSkill[]
+  users                   User[]
+  roles                   Role[]
+  rolePermissions         RolePermission[]
+  userRoles               UserRole[]
+  teams                   Team[]
+  teamMembers             TeamMember[]
+  refreshTokens           RefreshToken[]
+  authTokens              AuthToken[]
+  subscription            Subscription?
+  invoices                Invoice[]
+  clients                 Client[]
+  clientContacts          ClientContact[]
+  jobs                    Job[]
+  pipelineStages          JobPipelineStage[]
+  jobAssignments          JobAssignment[]
+  skills                  Skill[]
+  jobSkills               JobSkill[]
+  candidates              Candidate[]
+  candidateResumes        CandidateResume[]
+  candidateEmails         CandidateEmail[]
+  candidatePhones         CandidatePhone[]
+  experiences             CandidateExperience[]
+  educations              CandidateEducation[]
+  candidateSkills         CandidateSkill[]
   candidateCertifications CandidateCertification[]
-  candidateLanguages CandidateLanguage[]
-  candidateLists    CandidateList[]
-  candidateListMembers CandidateListMember[]
-  applications      Application[]
-  stageHistory      StageHistory[]
-  interviews        Interview[]
-  interviewers      InterviewInterviewer[]
-  offers            Offer[]
-  placements        Placement[]
-  activities        Activity[]
-  tasks             Task[]
-  notes             Note[]
-  attachments       Attachment[]
-  tags              Tag[]
-  tagLinks          TagLink[]
-  emailTemplates    EmailTemplate[]
-  emailMessages     EmailMessage[]
-  notifications     Notification[]
-  customFields      CustomField[]
-  customFieldValues CustomFieldValue[]
-  auditLogs         AuditLog[]
-  savedSearches     SavedSearch[]
-  importJobs        ImportJob[]
-  importTemplates   ImportTemplate[]
-  bulkOperations    BulkOperation[]
-  tenantSequences   TenantSequence[]
-  rejectionReasons  RejectionReason[]
-  candidateEmbeddings CandidateEmbedding[]
-  deals             Deal[]
-  commissionSplits  CommissionSplit[]
-  exchangeRates     ExchangeRate[]
-  emailOptOuts      EmailOptOut[]
-  metricDaily       MetricDaily[]
-  metricRollupState MetricRollupState?
-  dashboards        Dashboard[]
-  dashboardDefaults DashboardRoleDefault[]
-  goals             Goal[]
-  savedReports      SavedReport[]
-  exportJobs        ExportJob[]
-  reportSchedules   ReportSchedule[]
-  reportDeliveries  ReportDelivery[]
-  entitlementOverrides TenantEntitlementOverride[]
-  addOns            TenantAddOn[]
-  usageEvents       UsageEvent[]
-  usageCounters     UsageCounter[]
-  usageAlerts       UsageAlert[]
-  billingDetails    BillingDetails?
-  couponRedemptions CouponRedemption[]
-  cancellationFeedback CancellationFeedback[]
-  sampleRecords     SampleRecord[]
-  supportTickets    SupportTicket[]
-  twoFactors        UserTwoFactor[]
-  trustedDevices    TrustedDevice[]
-  securityPolicy    TenantSecurityPolicy?
-  dataExports       DataExportJob[]
-  erasureRecords    ErasureRecord[]
-  deletionRequests  TenantDeletionRequest[]
+  candidateLanguages      CandidateLanguage[]
+  candidateLists          CandidateList[]
+  candidateListMembers    CandidateListMember[]
+  applications            Application[]
+  stageHistory            StageHistory[]
+  interviews              Interview[]
+  interviewers            InterviewInterviewer[]
+  offers                  Offer[]
+  placements              Placement[]
+  activities              Activity[]
+  tasks                   Task[]
+  notes                   Note[]
+  attachments             Attachment[]
+  tags                    Tag[]
+  tagLinks                TagLink[]
+  emailTemplates          EmailTemplate[]
+  emailMessages           EmailMessage[]
+  notifications           Notification[]
+  customFields            CustomField[]
+  customFieldValues       CustomFieldValue[]
+  auditLogs               AuditLog[]
+  savedSearches           SavedSearch[]
+  importJobs              ImportJob[]
+  importTemplates         ImportTemplate[]
+  bulkOperations          BulkOperation[]
+  tenantSequences         TenantSequence[]
+  rejectionReasons        RejectionReason[]
+  candidateEmbeddings     CandidateEmbedding[]
+  deals                   Deal[]
+  commissionSplits        CommissionSplit[]
+  exchangeRates           ExchangeRate[]
+  emailOptOuts            EmailOptOut[]
+  metricDaily             MetricDaily[]
+  metricRollupState       MetricRollupState?
+  dashboards              Dashboard[]
+  dashboardDefaults       DashboardRoleDefault[]
+  goals                   Goal[]
+  savedReports            SavedReport[]
+  exportJobs              ExportJob[]
+  reportSchedules         ReportSchedule[]
+  reportDeliveries        ReportDelivery[]
+  entitlementOverrides    TenantEntitlementOverride[]
+  addOns                  TenantAddOn[]
+  usageEvents             UsageEvent[]
+  usageCounters           UsageCounter[]
+  usageAlerts             UsageAlert[]
+  billingDetails          BillingDetails?
+  couponRedemptions       CouponRedemption[]
+  cancellationFeedback    CancellationFeedback[]
+  sampleRecords           SampleRecord[]
+  supportTickets          SupportTicket[]
+  supportTicketMessages   SupportTicketMessage[]
+  twoFactors              UserTwoFactor[]
+  trustedDevices          TrustedDevice[]
+  securityPolicy          TenantSecurityPolicy?
+  dataExports             DataExportJob[]
+  erasureRecords          ErasureRecord[]
+  deletionRequests        TenantDeletionRequest[]
 
   /// Set when the lifecycle sweep schedules deletion of an unpaid workspace.
   deletionScheduledAt DateTime?
@@ -861,65 +862,66 @@ model Tenant {
 // -----------------------------------------------------------------------------
 
 model User {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
-  email         String
+  email           String
   emailVerifiedAt DateTime?
-  passwordHash  String?
-  firstName     String
-  lastName      String
-  title         String?
-  phone         String?
-  avatarUrl     String?
+  passwordHash    String?
+  firstName       String
+  lastName        String
+  title           String?
+  phone           String?
+  avatarUrl       String?
 
-  status        UserStatus @default(INVITED)
-  timezone      String     @default("UTC")
-  locale        String     @default("en-US")
+  status                  UserStatus @default(INVITED)
+  timezone                String     @default("UTC")
+  locale                  String     @default("en-US")
   /// Per-user channel choices, validated by `notificationPreferencesSchema`.
-  notificationPreferences Json @default("{}")
+  notificationPreferences Json       @default("{}")
   /// Per-user UI state that must follow the user across devices: product tours
   /// seen, dismissed hints (Phase 5 / Module 3). `{ tours: { <key>: ISO date } }`.
-  uiState Json @default("{}")
-  isSuperAdmin  Boolean    @default(false)
-  mustChangePassword Boolean @default(false)
+  uiState                 Json       @default("{}")
+  isSuperAdmin            Boolean    @default(false)
+  mustChangePassword      Boolean    @default(false)
 
-  lastLoginAt   DateTime?
-  failedLoginAttempts Int      @default(0)
-  lockedUntil   DateTime?
+  lastLoginAt         DateTime?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  tenant            Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  userRoles         UserRole[]
-  ownedJobs         Job[]              @relation("JobOwner")
-  jobAssignments    JobAssignment[]
-  ownedCandidates   Candidate[]        @relation("CandidateOwner")
-  ownedApplications Application[]      @relation("ApplicationOwner")
-  ownedClients      Client[]           @relation("ClientOwner")
-  ledTeams          Team[]             @relation("TeamLeader")
-  teamMemberships   TeamMember[]
-  interviewers      InterviewInterviewer[]
-  assignedTasks     Task[]             @relation("TaskAssignee")
-  savedSearches     SavedSearch[]
-  notifications     Notification[]
-  refreshTokens     RefreshToken[]
-  authTokens        AuthToken[]
-  auditLogs         AuditLog[]         @relation("AuditActor")
-  ownedDeals        Deal[]             @relation("DealOwner")
-  commissionSplits  CommissionSplit[]
-  dashboards        Dashboard[]        @relation("DashboardOwner")
-  goals             Goal[]             @relation("GoalUser")
-  savedReports      SavedReport[]      @relation("SavedReportOwner")
-  exportJobs        ExportJob[]        @relation("ExportJobRequester")
-  reportSchedules   ReportSchedule[]   @relation("ReportScheduleOwner")
-  supportTickets    SupportTicket[]    @relation("SupportTicketCreatedBy")
-  twoFactor         UserTwoFactor?
-  trustedDevices    TrustedDevice[]
+  tenant                Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userRoles             UserRole[]
+  ownedJobs             Job[]                  @relation("JobOwner")
+  jobAssignments        JobAssignment[]
+  ownedCandidates       Candidate[]            @relation("CandidateOwner")
+  ownedApplications     Application[]          @relation("ApplicationOwner")
+  ownedClients          Client[]               @relation("ClientOwner")
+  ledTeams              Team[]                 @relation("TeamLeader")
+  teamMemberships       TeamMember[]
+  interviewers          InterviewInterviewer[]
+  assignedTasks         Task[]                 @relation("TaskAssignee")
+  savedSearches         SavedSearch[]
+  notifications         Notification[]
+  refreshTokens         RefreshToken[]
+  authTokens            AuthToken[]
+  auditLogs             AuditLog[]             @relation("AuditActor")
+  ownedDeals            Deal[]                 @relation("DealOwner")
+  commissionSplits      CommissionSplit[]
+  dashboards            Dashboard[]            @relation("DashboardOwner")
+  goals                 Goal[]                 @relation("GoalUser")
+  savedReports          SavedReport[]          @relation("SavedReportOwner")
+  exportJobs            ExportJob[]            @relation("ExportJobRequester")
+  reportSchedules       ReportSchedule[]       @relation("ReportScheduleOwner")
+  supportTickets        SupportTicket[]        @relation("SupportTicketCreatedBy")
+  supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
+  twoFactor             UserTwoFactor?
+  trustedDevices        TrustedDevice[]
   /// Set by a password change/reset; with a tenant max age, forces a change.
-  passwordChangedAt DateTime?
+  passwordChangedAt     DateTime?
 
   /// Email is unique per workspace — the same person may exist in two tenants.
   @@unique([tenantId, email])
@@ -948,7 +950,7 @@ model Permission {
 }
 
 model Role {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
   /// Set for the six built-in templates; `null` for tenant-created roles.
@@ -957,16 +959,16 @@ model Role {
   description String?
 
   /// Higher priority wins when resolving the display role.
-  priority  Int     @default(0)
-  isSystem  Boolean @default(false)
+  priority Int     @default(0)
+  isSystem Boolean @default(false)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  rolePermissions RolePermission[]
-  userRoles       UserRole[]
+  tenant            Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rolePermissions   RolePermission[]
+  userRoles         UserRole[]
   dashboardDefaults DashboardRoleDefault[]
 
   @@unique([tenantId, name])
@@ -1011,7 +1013,7 @@ model UserRole {
 }
 
 model Team {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
   name        String
@@ -1041,8 +1043,8 @@ model TeamMember {
   teamId   String
   userId   String
 
-  isLead    Boolean  @default(false)
-  joinedAt  DateTime @default(now())
+  isLead   Boolean  @default(false)
+  joinedAt DateTime @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   team   Team   @relation(fields: [teamId], references: [id], onDelete: Cascade)
@@ -1062,18 +1064,18 @@ model RefreshToken {
   userId   String
 
   /// SHA-256 of the opaque token. The raw value only ever lives in the cookie.
-  tokenHash String  @unique
-  familyId  String
-  userAgent String?
-  ip        String?
-  expiresAt DateTime
-  revokedAt DateTime?
+  tokenHash    String    @unique
+  familyId     String
+  userAgent    String?
+  ip           String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
   /// Set when this token was rotated; used to detect replay of an old token.
   replacedById String?
   /// Last refresh through this token (Phase 5 / Module 4: sessions list).
-  lastUsedAt DateTime?
+  lastUsedAt   DateTime?
   /// How the session was started: `password`, `password+totp`, `password+recovery`, `trusted-device`, `invite`, `reset`, `signup`.
-  authMethod String?
+  authMethod   String?
 
   createdAt DateTime @default(now())
 
@@ -1088,7 +1090,7 @@ model RefreshToken {
 
 /// Single-use, hashed tokens for email verification, password reset and invites.
 model AuthToken {
-  id       String @id @default(cuid())
+  id       String  @id @default(cuid())
   tenantId String
   userId   String?
   email    String
@@ -1114,17 +1116,17 @@ model AuthToken {
 // -----------------------------------------------------------------------------
 
 model Client {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
-  name         String
-  legalName    String?
-  status       ClientStatus @default(PROSPECT)
-  industry     String?
-  website      String?
-  phone        String?
-  email        String?
-  description  String?
+  name        String
+  legalName   String?
+  status      ClientStatus @default(PROSPECT)
+  industry    String?
+  website     String?
+  phone       String?
+  email       String?
+  description String?
 
   addressLine1 String?
   addressLine2 String?
@@ -1139,9 +1141,9 @@ model Client {
   paymentTermsDays     Int?
   currency             String?
 
-  ownerId String?
+  ownerId      String?
   /// Tenant-defined field values (see CustomField).
-  customFields Json @default("{}")
+  customFields Json    @default("{}")
 
   externalId String?
   source     String?
@@ -1166,21 +1168,21 @@ model Client {
 }
 
 model ClientContact {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
   clientId String
 
-  firstName String
-  lastName  String
-  email     String?
-  phone     String?
-  title     String?
+  firstName  String
+  lastName   String
+  email      String?
+  phone      String?
+  title      String?
   department String?
-  isPrimary Boolean @default(false)
-  notes     String?
+  isPrimary  Boolean @default(false)
+  notes      String?
   /// IANA zone used to render dates in emails to this contact; null falls back
   /// to the client country, then to the workspace timezone.
-  timezone  String?
+  timezone   String?
 
   customFields Json @default("{}")
 
@@ -1190,8 +1192,8 @@ model ClientContact {
   createdById String?
   updatedById String?
 
-  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  client Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
   jobs   Job[]
   deals  Deal[]
 
@@ -1206,21 +1208,21 @@ model ClientContact {
 // -----------------------------------------------------------------------------
 
 model Skill {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
   name     String
   /// Alternative spellings mapped onto this canonical skill ("ReactJS", "k8s").
   aliases  String[] @default([])
   category String?
-  isSystem Boolean @default(false)
+  isSystem Boolean  @default(false)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  jobSkills      JobSkill[]
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  jobSkills       JobSkill[]
   candidateSkills CandidateSkill[]
 
   @@unique([tenantId, name])
@@ -1229,44 +1231,44 @@ model Skill {
 }
 
 model Job {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
-  title           String
-  referenceCode   String
+  title         String
+  referenceCode String
   /// Numeric part of `referenceCode` (`JOB-0001` → 1), allocated from
   /// `TenantSequence` inside a transaction so it is concurrency-safe.
-  jobCodeSeq      Int?
-  status          JobStatus  @default(DRAFT)
-  jobType         JobType    @default(FULL_TIME)
-  remoteType      RemoteType @default(ONSITE)
-  priority        Priority   @default(MEDIUM)
+  jobCodeSeq    Int?
+  status        JobStatus  @default(DRAFT)
+  jobType       JobType    @default(FULL_TIME)
+  remoteType    RemoteType @default(ONSITE)
+  priority      Priority   @default(MEDIUM)
 
-  clientId      String?
-  contactId     String?
-  description   String?
-  requirements  String?
+  clientId         String?
+  contactId        String?
+  description      String?
+  requirements     String?
   responsibilities String?
 
   locationCity    String?
   locationState   String?
   locationCountry String?
 
-  openings      Int @default(1)
-  filledCount   Int @default(0)
+  openings    Int @default(1)
+  filledCount Int @default(0)
 
   /// Rates in the smallest currency unit.
   payRateMinCents  Int?
   payRateMaxCents  Int?
   billRateCents    Int?
   /// `HOURLY` | `DAILY` | `MONTHLY` | `ANNUAL` — how the rates are expressed.
-  ratePeriod       String @default("ANNUAL")
+  ratePeriod       String   @default("ANNUAL")
   rateType         String?
   billRateType     String?
-  currency         String @default("USD")
+  currency         String   @default("USD")
   /// Spread between bill and pay stored at save time for reporting.
-  marginCents        Int?
-  marginPercentage   Decimal? @db.Decimal(6, 2)
+  marginCents      Int?
+  marginPercentage Decimal? @db.Decimal(6, 2)
 
   minExperienceYears Int?
   maxExperienceYears Int?
@@ -1303,15 +1305,15 @@ model Job {
   createdById String?
   updatedById String?
 
-  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  client        Client?             @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  contact       ClientContact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  owner         User?               @relation("JobOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  assignments   JobAssignment[]
-  jobSkills     JobSkill[]
+  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  client         Client?            @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  contact        ClientContact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  owner          User?              @relation("JobOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  assignments    JobAssignment[]
+  jobSkills      JobSkill[]
   pipelineStages JobPipelineStage[]
-  applications  Application[]
-  activities    Activity[]
+  applications   Application[]
+  activities     Activity[]
 
   @@unique([tenantId, referenceCode])
   @@index([tenantId, status])
@@ -1340,18 +1342,18 @@ model JobPipelineStage {
   jobId    String?
 
   /// Stable slug, e.g. `screening`. Unique within its tenant-default set or job.
-  key          String
-  name         String
-  type         StageType
+  key                String
+  name               String
+  type               StageType
   /// Behavioural bucket; drives the rejection dialog and placement prompt.
-  category     StageCategory @default(ACTIVE)
-  color        String  @default("#64748b")
-  order        Int
-  isDefault    Boolean @default(false)
-  isTerminal   Boolean @default(false)
+  category           StageCategory @default(ACTIVE)
+  color              String        @default("#64748b")
+  order              Int
+  isDefault          Boolean       @default(false)
+  isTerminal         Boolean       @default(false)
   /// Days a candidate may sit in this stage before being flagged stale.
-  slaDays      Int?
-  description  String?
+  slaDays            Int?
+  description        String?
   /// Restrict who can move candidates into this stage.
   requiredPermission String?
 
@@ -1359,8 +1361,8 @@ model JobPipelineStage {
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
-  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  job          Job?          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job          Job?           @relation(fields: [jobId], references: [id], onDelete: Cascade)
   applications Application[]
   historyTo    StageHistory[] @relation("StageHistoryTo")
   historyFrom  StageHistory[] @relation("StageHistoryFrom")
@@ -1377,10 +1379,10 @@ model JobAssignment {
   userId   String
 
   /// `OWNER` | `RECRUITER` | `SOURCING` | `COORDINATOR`
-  role      String   @default("RECRUITER")
-  isPrimary Boolean  @default(false)
+  role         String   @default("RECRUITER")
+  isPrimary    Boolean  @default(false)
   assignedById String?
-  createdAt DateTime @default(now())
+  createdAt    DateTime @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -1397,13 +1399,15 @@ model JobSkill {
   jobId    String
   skillId  String
 
-  /** 1 = nice to have, 2 = required, 3 = must-have */
+  /**
+   * 1 = nice to have, 2 = required, 3 = must-have
+   */
   weight   Int     @default(2)
   required Boolean @default(true)
   minYears Int?
 
-  job   Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  skill  Skill  @relation(fields: [skillId], references: [id], onDelete: Cascade)
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@id([jobId, skillId])
@@ -1417,69 +1421,69 @@ model JobSkill {
 // -----------------------------------------------------------------------------
 
 model Candidate {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
-  firstName String
-  lastName  String
-  email     String?
-  phone     String?
+  firstName      String
+  lastName       String
+  email          String?
+  phone          String?
   alternatePhone String?
 
-  headline      String?
-  summary       String?
-  currentTitle  String?
+  headline       String?
+  summary        String?
+  currentTitle   String?
   currentCompany String?
 
-  locationCity    String?
-  locationState   String?
-  locationCountry String?
+  locationCity      String?
+  locationState     String?
+  locationCountry   String?
   willingToRelocate Boolean @default(false)
   /// IANA zone used to render dates in emails to this candidate; null falls
   /// back to the location country, then to the workspace timezone.
   timezone          String?
 
-  totalExperienceMonths Int?
+  totalExperienceMonths    Int?
   relevantExperienceMonths Int?
-  experienceLevel ExperienceLevel?
+  experienceLevel          ExperienceLevel?
 
-  workAuthorization WorkAuthorization? @default(UNKNOWN)
+  workAuthorization          WorkAuthorization? @default(UNKNOWN)
   workAuthorizationExpiresAt DateTime?
-  availability      Availability?
-  availabilityDate  DateTime?
-  noticePeriodDays  Int?
-  expectedSalaryCents Int?
-  expectedSalaryCurrency String?
-  currentSalaryCents  Int?
+  availability               Availability?
+  availabilityDate           DateTime?
+  noticePeriodDays           Int?
+  expectedSalaryCents        Int?
+  expectedSalaryCurrency     String?
+  currentSalaryCents         Int?
   /// Rate the candidate is looking for / currently on, in the smallest unit.
-  expectedRateCents Int?
-  currentRateCents  Int?
-  ratePeriod        String?
-  rateCurrency      String?
+  expectedRateCents          Int?
+  currentRateCents           Int?
+  ratePeriod                 String?
+  rateCurrency               String?
 
-  linkedinUrl String?
-  githubUrl   String?
+  linkedinUrl  String?
+  githubUrl    String?
   portfolioUrl String?
-  websiteUrl  String?
+  websiteUrl   String?
 
-  source     CandidateSource @default(MANUAL)
+  source       CandidateSource @default(MANUAL)
   sourceDetail String?
 
-  status   String @default("ACTIVE")
-  rating   Int?
-  isHot    Boolean @default(false)
+  status     String  @default("ACTIVE")
+  rating     Int?
+  isHot      Boolean @default(false)
   isArchived Boolean @default(false)
 
   ownerId String?
 
   /// Free-form tags; mirrors `TagLink` for fast list filtering.
-  tags String[] @default([])
-  customFields Json @default("{}")
+  tags         String[] @default([])
+  customFields Json     @default("{}")
 
-  externalId String?
+  externalId         String?
   /// Normalised keys used for exact duplicate detection (Phase 2). Fuzzy
   /// matching uses `pg_trgm` on the raw name + company columns.
-  dedupeKey String?
+  dedupeKey          String?
   emailNormalized    String?
   phoneNormalized    String?
   linkedinNormalized String?
@@ -1497,8 +1501,8 @@ model Candidate {
   createdById     String?
   updatedById     String?
 
-  tenant          Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  owner           User?                @relation("CandidateOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  tenant          Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  owner           User?                    @relation("CandidateOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   resumes         CandidateResume[]
   emails          CandidateEmail[]
   phones          CandidatePhone[]
@@ -1537,26 +1541,26 @@ model Candidate {
 }
 
 model CandidateResume {
-  id          String @id @default(cuid())
+  id          String  @id @default(cuid())
   tenantId    String
   /// Null while the resume sits in the parsing/review queue before the reviewer
   /// either creates a new candidate or attaches it to an existing one.
   candidateId String?
 
-  fileName     String
-  storageKey   String
-  mimeType     String
-  sizeBytes    Int
-  isPrimary    Boolean @default(false)
-  version      Int     @default(1)
+  fileName   String
+  storageKey String
+  mimeType   String
+  sizeBytes  Int
+  isPrimary  Boolean @default(false)
+  version    Int     @default(1)
 
   /// Raw extracted text, used for full-text search and re-parsing.
-  extractedText String?
+  extractedText    String?
   /// Structured output of the parser (`ResumeParser` interface).
-  parsedData    Json?
-  parseStatus   ResumeParseStatus @default(PENDING)
-  parseError    String?
-  parsedAt      DateTime?
+  parsedData       Json?
+  parseStatus      ResumeParseStatus @default(PENDING)
+  parseError       String?
+  parsedAt         DateTime?
   /// Which implementation produced `parsedData`: `llm` | `regex` | `manual`.
   parserUsed       String?
   parserConfidence Float?
@@ -1567,7 +1571,7 @@ model CandidateResume {
   updatedAt    DateTime  @updatedAt
   deletedAt    DateTime?
 
-  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   candidate Candidate? @relation(fields: [candidateId], references: [id], onDelete: Cascade)
 
   @@index([tenantId, candidateId])
@@ -1581,19 +1585,19 @@ model CandidateExperience {
   tenantId    String
   candidateId String
 
-  company     String
-  title       String
+  company        String
+  title          String
   employmentType String?
-  location    String?
-  startDate   DateTime?
-  endDate     DateTime?
-  isCurrent   Boolean @default(false)
-  description String?
+  location       String?
+  startDate      DateTime?
+  endDate        DateTime?
+  isCurrent      Boolean   @default(false)
+  description    String?
   /// Skills mentioned in this role; feeds AI matching.
-  skills      String[] @default([])
+  skills         String[]  @default([])
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1609,16 +1613,16 @@ model CandidateEducation {
   tenantId    String
   candidateId String
 
-  institution String
-  degree      String?
+  institution  String
+  degree       String?
   fieldOfStudy String?
-  startDate   DateTime?
-  endDate     DateTime?
-  grade       String?
-  description String?
+  startDate    DateTime?
+  endDate      DateTime?
+  grade        String?
+  description  String?
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1635,7 +1639,7 @@ model CandidateSkill {
 
   years      Int?
   level      Int?
-  isPrimary  Boolean @default(false)
+  isPrimary  Boolean   @default(false)
   lastUsedAt DateTime?
 
   tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1671,22 +1675,22 @@ model Application {
   /// Position of the card in the Kanban column (fractional indexing).
   boardOrder Float @default(0)
 
-  source CandidateSource?
-  rating Int?
-  isRejected Boolean @default(false)
-  rejectedReason String?
-  rejectedAt     DateTime?
+  source          CandidateSource?
+  rating          Int?
+  isRejected      Boolean          @default(false)
+  rejectedReason  String?
+  rejectedAt      DateTime?
   rejectedStageId String?
 
-  appliedAt        DateTime  @default(now())
+  appliedAt          DateTime @default(now())
   lastStageChangedAt DateTime @default(now())
   /// When the candidate entered the current stage — powers days-in-stage and
   /// SLA flags without walking the whole history table.
-  stageEnteredAt   DateTime  @default(now())
-  ownerId          String?
+  stageEnteredAt     DateTime @default(now())
+  ownerId            String?
 
   /// Snapshot of the resume sent to the client, if a tailored version was used.
-  resumeId String?
+  resumeId              String?
   /// Storage key of the branded PDF generated at submission time.
   submissionDocumentKey String?
   /// Whether that PDF (and any re-render of it) leaves out the candidate's contact details.
@@ -1698,15 +1702,15 @@ model Application {
   createdById String?
   updatedById String?
 
-  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  job       Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  candidate Candidate        @relation(fields: [candidateId], references: [id], onDelete: Cascade)
-  stage     JobPipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
-  owner     User?            @relation("ApplicationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
-  history   StageHistory[]
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job        Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidate  Candidate        @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  stage      JobPipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  owner      User?            @relation("ApplicationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  history    StageHistory[]
   interviews Interview[]
-  offers    Offer[]
-  placement Placement?
+  offers     Offer[]
+  placement  Placement?
 
   /// A candidate can only be in a given job's pipeline once.
   @@unique([tenantId, jobId, candidateId])
@@ -1725,18 +1729,18 @@ model StageHistory {
   tenantId      String
   applicationId String
 
-  fromStageId String?
-  toStageId   String
-  note        String?
-  changedById String?
+  fromStageId     String?
+  toStageId       String
+  note            String?
+  changedById     String?
   /// Seconds spent in the previous stage; powers time-in-stage analytics.
   durationSeconds Int?
 
   createdAt DateTime @default(now())
 
-  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  application Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  toStage     JobPipelineStage @relation("StageHistoryTo", fields: [toStageId], references: [id], onDelete: Restrict)
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  toStage     JobPipelineStage  @relation("StageHistoryTo", fields: [toStageId], references: [id], onDelete: Restrict)
   fromStage   JobPipelineStage? @relation("StageHistoryFrom", fields: [fromStageId], references: [id], onDelete: SetNull)
 
   @@index([tenantId, applicationId, createdAt])
@@ -1749,26 +1753,26 @@ model Interview {
   tenantId      String
   applicationId String
 
-  type     InterviewType   @default(VIDEO)
-  status   InterviewStatus @default(SCHEDULED)
-  round    Int             @default(1)
-  title    String?
+  type   InterviewType   @default(VIDEO)
+  status InterviewStatus @default(SCHEDULED)
+  round  Int             @default(1)
+  title  String?
 
-  scheduledStart DateTime
-  scheduledEnd   DateTime
-  timezone       String @default("UTC")
-  durationMinutes Int   @default(60)
-  location       String?
-  meetingUrl     String?
+  scheduledStart  DateTime
+  scheduledEnd    DateTime
+  timezone        String   @default("UTC")
+  durationMinutes Int      @default(60)
+  location        String?
+  meetingUrl      String?
 
   /// Client-side interviewer name when the contact has no user account.
   externalInterviewer String?
 
-  feedback   String?
-  rating     Int?
-  strengths  String?
-  concerns   String?
-  feedbackAt DateTime?
+  feedback      String?
+  rating        Int?
+  strengths     String?
+  concerns      String?
+  feedbackAt    DateTime?
   submittedById String?
 
   calendarEventId String?
@@ -1780,8 +1784,8 @@ model Interview {
   createdById String?
   updatedById String?
 
-  tenant      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  application Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  tenant       Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application  Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   interviewers InterviewInterviewer[]
 
   @@index([tenantId, scheduledStart])
@@ -1814,23 +1818,23 @@ model Offer {
 
   status OfferStatus @default(DRAFT)
 
-  title        String?
-  salaryCents  Int?
-  payRateCents Int?
+  title         String?
+  salaryCents   Int?
+  payRateCents  Int?
   billRateCents Int?
   /// `HOURLY` | `DAILY` | `MONTHLY` | `ANNUAL` — how the rates are expressed.
-  ratePeriod   String @default("ANNUAL")
-  currency     String @default("USD")
-  bonusCents   Int?
-  equityNote   String?
+  ratePeriod    String  @default("ANNUAL")
+  currency      String  @default("USD")
+  bonusCents    Int?
+  equityNote    String?
 
-  startDate   DateTime?
-  expiresAt   DateTime?
-  sentAt      DateTime?
-  respondedAt DateTime?
+  startDate     DateTime?
+  expiresAt     DateTime?
+  sentAt        DateTime?
+  respondedAt   DateTime?
   declineReason String?
-  notes       String?
-  documentKey String?
+  notes         String?
+  documentKey   String?
 
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -1848,9 +1852,9 @@ model Offer {
 }
 
 model Placement {
-  id            String @id @default(cuid())
+  id            String  @id @default(cuid())
   tenantId      String
-  applicationId String @unique
+  applicationId String  @unique
   offerId       String? @unique
 
   status PlacementStatus @default(ACTIVE)
@@ -1859,30 +1863,30 @@ model Placement {
   endDate   DateTime?
 
   /// All rates in the smallest currency unit.
-  payRateCents   Int?
-  billRateCents  Int?
+  payRateCents     Int?
+  billRateCents    Int?
   /// `HOURLY` | `DAILY` | `MONTHLY` | `ANNUAL` — how the rates are expressed.
-  ratePeriod     String @default("ANNUAL")
-  currency       String @default("USD")
+  ratePeriod       String   @default("ANNUAL")
+  currency         String   @default("USD")
   /// Spread between bill and pay, stored for reporting so it stays stable if
   /// the source rates are later edited.
-  marginCents    Int?
+  marginCents      Int?
   marginPercentage Decimal? @db.Decimal(6, 2)
 
   /// One-off placement fee for permanent roles.
-  feeCents       Int?
-  feePercentage  Decimal? @db.Decimal(5, 2)
-  guaranteeDays  Int?
+  feeCents      Int?
+  feePercentage Decimal? @db.Decimal(5, 2)
+  guaranteeDays Int?
   /// Employer burden on contractor pay (%); null falls back to the workspace
   /// `defaultBurdenPercent` when gross margin is computed.
-  burdenPercent  Decimal? @db.Decimal(5, 2)
+  burdenPercent Decimal? @db.Decimal(5, 2)
 
   recruiterId String?
   clientId    String?
   jobId       String?
 
-  notes       String?
-  invoiceRef  String?
+  notes      String?
+  invoiceRef String?
 
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -1890,9 +1894,9 @@ model Placement {
   createdById String?
   updatedById String?
 
-  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  offer       Offer?      @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  application      Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  offer            Offer?            @relation(fields: [offerId], references: [id], onDelete: SetNull)
   commissionSplits CommissionSplit[]
 
   @@index([tenantId, status])
@@ -1909,7 +1913,7 @@ model CommissionSplit {
   userId      String
 
   role       CommissionRole
-  percentage Decimal @db.Decimal(5, 2)
+  percentage Decimal        @db.Decimal(5, 2)
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -1948,10 +1952,10 @@ model Deal {
 
   expectedCloseDate DateTime?
   /// Set when the deal reaches WON or LOST; cleared if it is reopened.
-  closedAt   DateTime?
-  lostReason String?
-  source     String?
-  notes      String?
+  closedAt          DateTime?
+  lostReason        String?
+  source            String?
+  notes             String?
 
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -2054,9 +2058,9 @@ model MetricRollupState {
   tenantId String @id
 
   /// Inclusive first covered day / exclusive last covered day.
-  coveredFrom DateTime? @db.Date
-  coveredTo   DateTime? @db.Date
-  fingerprint String    @default("")
+  coveredFrom       DateTime? @db.Date
+  coveredTo         DateTime? @db.Date
+  fingerprint       String    @default("")
   lastFullRefreshAt DateTime?
 
   updatedAt DateTime @updatedAt
@@ -2071,15 +2075,15 @@ model MetricRollupState {
 // -----------------------------------------------------------------------------
 
 model Activity {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
-  type      ActivityType      @default(NOTE)
+  type      ActivityType       @default(NOTE)
   direction ActivityDirection?
 
-  subject   String
-  body      String?
-  occurredAt DateTime @default(now())
+  subject         String
+  body            String?
+  occurredAt      DateTime @default(now())
   durationMinutes Int?
 
   entityType EntityType
@@ -2105,7 +2109,7 @@ model Activity {
   createdById String?
   updatedById String?
 
-  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   candidate Candidate? @relation(fields: [candidateId], references: [id], onDelete: SetNull)
   job       Job?       @relation(fields: [jobId], references: [id], onDelete: SetNull)
 
@@ -2118,7 +2122,7 @@ model Activity {
 }
 
 model Task {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
   title       String
@@ -2126,17 +2130,17 @@ model Task {
   status      TaskStatus @default(OPEN)
   priority    Priority   @default(MEDIUM)
 
-  dueAt       DateTime?
-  completedAt DateTime?
-  reminderAt  DateTime?
+  dueAt          DateTime?
+  completedAt    DateTime?
+  reminderAt     DateTime?
   /// Claim-once marker: set atomically by whichever worker delivers the
   /// reminder, cleared whenever `reminderAt` moves.
   reminderSentAt DateTime?
 
   assigneeId String?
 
-  entityType EntityType?
-  entityId   String?
+  entityType  EntityType?
+  entityId    String?
   candidateId String?
   jobId       String?
 
@@ -2164,14 +2168,14 @@ model Task {
 }
 
 model Note {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
   body     String
   isPinned Boolean @default(false)
 
-  entityType EntityType
-  entityId   String
+  entityType  EntityType
+  entityId    String
   candidateId String?
 
   createdAt   DateTime  @default(now())
@@ -2188,7 +2192,7 @@ model Note {
 }
 
 model Attachment {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
   fileName   String
@@ -2197,8 +2201,8 @@ model Attachment {
   sizeBytes  Int
   category   String @default("DOCUMENT")
 
-  entityType EntityType
-  entityId   String
+  entityType  EntityType
+  entityId    String
   candidateId String?
   jobId       String?
 
@@ -2217,17 +2221,17 @@ model Attachment {
 }
 
 model Tag {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
-  name  String
-  color String @default("#64748b")
+  name     String
+  color    String  @default("#64748b")
   /// Groups tags in the picker, e.g. "Visa", "Skill", "Priority".
   category String?
 
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
   createdById String?
 
   tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -2239,7 +2243,7 @@ model Tag {
 }
 
 model TagLink {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
   tagId    String
 
@@ -2262,18 +2266,18 @@ model TagLink {
 // -----------------------------------------------------------------------------
 
 model EmailTemplate {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
-  name        String
+  name     String
   /// Unique slug used by services and the UI.
-  key         String
-  subject     String
-  body        String  @db.Text
+  key      String
+  subject  String
+  body     String  @db.Text
   /// Optional MJML/HTML wrapper for branded submission emails.
-  htmlBody    String? @db.Text
+  htmlBody String? @db.Text
 
-  category    String  @default("GENERAL")
+  category    String   @default("GENERAL")
   /// e.g. ["candidate.firstName", "job.title"]
   mergeFields String[] @default([])
   isSystem    Boolean  @default(false)
@@ -2285,7 +2289,7 @@ model EmailTemplate {
   createdById String?
   updatedById String?
 
-  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   emailMessages EmailMessage[]
 
   @@unique([tenantId, key])
@@ -2294,19 +2298,19 @@ model EmailTemplate {
 }
 
 model EmailMessage {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
-  direction String  @default("OUTBOUND")
+  direction String @default("OUTBOUND")
 
-  fromAddress String
-  fromName    String?
-  toAddresses String[] @default([])
-  ccAddresses String[] @default([])
+  fromAddress  String
+  fromName     String?
+  toAddresses  String[] @default([])
+  ccAddresses  String[] @default([])
   bccAddresses String[] @default([])
-  replyTo     String?
+  replyTo      String?
 
-  subject String
+  subject  String
   bodyText String? @db.Text
   bodyHtml String? @db.Text
 
@@ -2315,28 +2319,28 @@ model EmailMessage {
 
   providerMessageId String?
   /// RFC message id used to thread replies.
-  messageId String?
-  inReplyTo String?
+  messageId         String?
+  inReplyTo         String?
 
   templateId String?
 
-  entityType EntityType?
-  entityId   String?
+  entityType  EntityType?
+  entityId    String?
   candidateId String?
   jobId       String?
 
-  sentAt       DateTime?
-  deliveredAt  DateTime?
+  sentAt        DateTime?
+  deliveredAt   DateTime?
   /// First open / click / bounce. Opens and clicks are only recorded when the
   /// workspace had tracking on at send time (`trackingToken` set).
-  openedAt     DateTime?
-  clickedAt    DateTime?
-  bouncedAt    DateTime?
-  openCount    Int @default(0)
-  clickCount   Int @default(0)
+  openedAt      DateTime?
+  clickedAt     DateTime?
+  bouncedAt     DateTime?
+  openCount     Int       @default(0)
+  clickCount    Int       @default(0)
   /// Unguessable token carried by the open pixel, click redirects and the
   /// unsubscribe link. Null = the message was sent untracked.
-  trackingToken String? @unique
+  trackingToken String?   @unique
 
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -2354,7 +2358,7 @@ model EmailMessage {
 }
 
 model Notification {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
   userId   String
 
@@ -2388,21 +2392,21 @@ model Notification {
 // -----------------------------------------------------------------------------
 
 model CustomField {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
-  entity   CustomFieldEntity
-  label    String
+  entity       CustomFieldEntity
+  label        String
   /// Machine key used in filters and CSV import mapping.
-  key      String
-  type     CustomFieldType
-  helpText String?
-  required Boolean @default(false)
+  key          String
+  type         CustomFieldType
+  helpText     String?
+  required     Boolean           @default(false)
   /// Choices for SELECT / MULTI_SELECT.
-  options  Json @default("[]")
+  options      Json              @default("[]")
   defaultValue Json?
-  order    Int  @default(0)
-  isActive Boolean @default(true)
+  order        Int               @default(0)
+  isActive     Boolean           @default(true)
 
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -2423,12 +2427,12 @@ model CustomFieldValue {
   fieldId  String
 
   /// Polymorphic pointer to the owning record (candidate / job / client / contact).
-  recordId   String
-  value      String? @db.Text
-  jsonValue  Json?
+  recordId  String
+  value     String? @db.Text
+  jsonValue Json?
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
   deletedAt DateTime?
 
   tenant Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -2444,15 +2448,15 @@ model SavedSearch {
   tenantId String
   userId   String?
 
-  entity    String
-  name      String
+  entity     String
+  name       String
   /// Serialised filter state, replayed verbatim by the list pages.
-  filters   Json    @default("{}")
-  columns   String[] @default([])
-  sortBy    String?
-  sortDir   String?
+  filters    Json       @default("{}")
+  columns    String[]   @default([])
+  sortBy     String?
+  sortDir    String?
   visibility Visibility @default(PRIVATE)
-  isDefault Boolean    @default(false)
+  isDefault  Boolean    @default(false)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -2466,18 +2470,18 @@ model SavedSearch {
 }
 
 model ImportJob {
-  id       String  @id @default(cuid())
+  id       String @id @default(cuid())
   tenantId String
 
-  entity    ImportEntityType
-  status    ImportStatus @default(PENDING)
-  fileName  String
+  entity     ImportEntityType
+  status     ImportStatus     @default(PENDING)
+  fileName   String
   storageKey String
-  mimeType  String
+  mimeType   String
 
   /// Column mapping: { "<csvHeader>": "<fieldKey>" }
-  mapping   Json @default("{}")
-  options   Json @default("{}")
+  mapping Json @default("{}")
+  options Json @default("{}")
 
   totalRows     Int @default(0)
   processedRows Int @default(0)
@@ -2645,7 +2649,7 @@ model CandidateList {
 
   name        String
   description String?
-  color       String? @default("#6366f1")
+  color       String?    @default("#6366f1")
   visibility  Visibility @default(TENANT)
   ownerId     String?
 
@@ -2670,12 +2674,12 @@ model CandidateListMember {
   candidateId String
 
   addedById String?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   deletedAt DateTime?
 
-  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  list      CandidateList  @relation(fields: [listId], references: [id], onDelete: Cascade)
-  candidate Candidate      @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  list      CandidateList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  candidate Candidate     @relation(fields: [candidateId], references: [id], onDelete: Cascade)
 
   @@unique([listId, candidateId])
   @@index([tenantId, candidateId])
@@ -2691,8 +2695,8 @@ model ImportTemplate {
   name    String
   entity  ImportEntityType
   /// `{ "<csvHeader>": "<fieldKey>" }`
-  mapping Json @default("{}")
-  options Json @default("{}")
+  mapping Json             @default("{}")
+  options Json             @default("{}")
 
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -2726,7 +2730,7 @@ model BulkOperation {
   failedItems    Int @default(0)
 
   /// `[{ id, message }]` for rows that could not be processed.
-  errors Json @default("[]")
+  errors    Json    @default("[]")
   /// Storage key of a generated export file, when the operation produced one.
   resultKey String?
 
@@ -2758,19 +2762,19 @@ model AuditLog {
   entityId String?
 
   /// Field-level diff for updates: { "status": { "from": "OPEN", "to": "CLOSED" } }
-  changes Json?
+  changes  Json?
   /// Redacted snapshot for creates and deletes.
   snapshot Json?
 
   description String?
 
-  actorId   String?
+  actorId    String?
   actorEmail String?
-  actorName String?
+  actorName  String?
 
-  ipAddress String?
-  userAgent String?
-  requestId String?
+  ipAddress      String?
+  userAgent      String?
+  requestId      String?
   /// True when a super admin performed the action on behalf of this tenant.
   isImpersonated Boolean @default(false)
 
@@ -2798,9 +2802,9 @@ model CandidateEmbedding {
   entityType String @default("CANDIDATE")
   entityId   String
 
-  content    String @db.Text
+  content    String                       @db.Text
   model      String
-  dimensions Int    @default(1536)
+  dimensions Int                          @default(1536)
   /// Populated via raw SQL; Prisma does not model the `vector` type natively.
   embedding  Unsupported("vector(1536)")?
 
@@ -2825,9 +2829,9 @@ model Dashboard {
   ownerId     String?
 
   /// `private` (owner only) | `shared` (published to roles and/or teams)
-  visibility        String   @default("private")
-  publishedToRoles  String[] @default([])
-  publishedToTeams  String[] @default([])
+  visibility       String   @default("private")
+  publishedToRoles String[] @default([])
+  publishedToTeams String[] @default([])
 
   /// `Widget[]`, each carrying its own grid position.
   widgets Json @default("[]")
@@ -2880,8 +2884,8 @@ model Goal {
   periodStart DateTime
   periodEnd   DateTime
 
-  userId String?
-  teamId String?
+  userId      String?
+  teamId      String?
   /// `user:<id>` or `team:<id>` — makes "one goal per assignee per metric per
   /// period" a total unique key.
   assigneeKey String
@@ -2952,13 +2956,13 @@ model ExportJob {
   reportKey     String?
   savedReportId String?
   /// The standard-report query or the builder definition, as requested.
-  params        Json    @default("{}")
+  params        Json      @default("{}")
   name          String
   /// `csv` | `xlsx` | `pdf`
   format        String
   /// `QUEUED` | `RUNNING` | `COMPLETED` | `FAILED` | `EXPIRED`
-  status        String  @default("QUEUED")
-  progress      Int     @default(0)
+  status        String    @default("QUEUED")
+  progress      Int       @default(0)
   rowCount      Int?
   fileKey       String?
   fileName      String?
@@ -2993,23 +2997,23 @@ model ReportSchedule {
   reportKey     String?
   savedReportId String?
   /// Standard-report filters (period, grouping, client-safe).
-  params        Json     @default("{}")
+  params        Json      @default("{}")
   /// `csv` | `xlsx` | `pdf`
-  format        String   @default("pdf")
+  format        String    @default("pdf")
   /// `daily` | `weekly` | `monthly`
   frequency     String
   /// Local wall-clock time in `timezone`.
-  hour          Int      @default(8)
-  minute        Int      @default(0)
+  hour          Int       @default(8)
+  minute        Int       @default(0)
   /// 0 = Sunday … 6 = Saturday (weekly).
   dayOfWeek     Int?
   /// 1–28 (monthly).
   dayOfMonth    Int?
   timezone      String
-  recipients    String[] @default([])
-  skipIfEmpty   Boolean  @default(true)
+  recipients    String[]  @default([])
+  skipIfEmpty   Boolean   @default(true)
   /// `active` | `paused`
-  status        String   @default("active")
+  status        String    @default("active")
   nextRunAt     DateTime?
   lastRunAt     DateTime?
 
@@ -3045,7 +3049,7 @@ model ReportDelivery {
   fileKey    String?
   error      String?
 
-  startedAt  DateTime @default(now())
+  startedAt  DateTime  @default(now())
   finishedAt DateTime?
 
   tenant   Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -3079,7 +3083,6 @@ model DeadLetterJob {
   @@map("dead_letter_jobs")
 }
 
-
 // =============================================================================
 // Billing (Phase 5 / Module 2)
 // =============================================================================
@@ -3112,23 +3115,23 @@ model BillingDetails {
 
 /// A discount code (platform catalogue).
 model Coupon {
-  id             String    @id @default(cuid())
-  code           String    @unique
-  description    String?
-  percentOff     Int?
-  amountOffMinor Int?
-  currency       String?
+  id              String    @id @default(cuid())
+  code            String    @unique
+  description     String?
+  percentOff      Int?
+  amountOffMinor  Int?
+  currency        String?
   /// once | repeating | forever
-  duration       String    @default("once")
-  durationMonths Int?
-  maxRedemptions Int?
-  redeemedCount  Int       @default(0)
+  duration        String    @default("once")
+  durationMonths  Int?
+  maxRedemptions  Int?
+  redeemedCount   Int       @default(0)
   /// Plan codes it applies to; empty = all.
-  appliesToPlans String[]  @default([])
-  expiresAt      DateTime?
-  isActive       Boolean   @default(true)
-  stripeCouponId   String?
-  razorpayOfferId  String?
+  appliesToPlans  String[]  @default([])
+  expiresAt       DateTime?
+  isActive        Boolean   @default(true)
+  stripeCouponId  String?
+  razorpayOfferId String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3153,21 +3156,21 @@ model CouponRedemption {
 
 /// Every provider webhook received, verified and de-duplicated (platform).
 model BillingWebhookEvent {
-  id         String    @id @default(cuid())
-  provider   String
-  eventId    String
-  type       String
+  id          String    @id @default(cuid())
+  provider    String
+  eventId     String
+  type        String
   /// The event's own timestamp, for order safety.
-  occurredAt DateTime
-  receivedAt DateTime  @default(now())
+  occurredAt  DateTime
+  receivedAt  DateTime  @default(now())
   /// received | processed | ignored | failed
-  status     String    @default("received")
-  attempts   Int       @default(0)
-  error      String?
+  status      String    @default("received")
+  attempts    Int       @default(0)
+  error       String?
   processedAt DateTime?
-  tenantId   String?
+  tenantId    String?
   /// Sanitised payload (no card or personal data) for replay.
-  payload    Json
+  payload     Json
   payloadHash String
 
   @@unique([provider, eventId])
@@ -3258,30 +3261,62 @@ enum SupportTicketStatus {
 /// A request to the TalentFlow team: assisted migration, "report a problem",
 /// questions. Tenant-owned; the platform console reads them across workspaces.
 model SupportTicket {
-  id          String                @id @default(cuid())
-  tenantId    String
+  id           String                @id @default(cuid())
+  tenantId     String
   /// `TF-000123` style, from the platform-wide sequence.
-  number      Int                   @default(autoincrement())
-  category    SupportTicketCategory
-  status      SupportTicketStatus   @default(OPEN)
-  subject     String
-  body        String
+  number       Int                   @default(autoincrement())
+  category     SupportTicketCategory
+  status       SupportTicketStatus   @default(OPEN)
+  subject      String
+  body         String
   /// Category-specific details: migration source + record counts, page URL,
   /// browser, app version, request id. Validated per category.
-  details     Json                  @default("{}")
+  details      Json                  @default("{}")
   contactEmail String
-  createdById String?
-  resolvedAt  DateTime?
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
+  createdById  String?
+  resolvedAt   DateTime?
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
 
-  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  createdBy User?  @relation("SupportTicketCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  tenant    Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?                  @relation("SupportTicketCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  messages  SupportTicketMessage[]
+
+  /// Last message from each side, for "waiting on us / on you" in both lists.
+  lastCustomerMessageAt DateTime?
+  lastStaffMessageAt    DateTime?
 
   @@unique([number])
   @@index([tenantId, createdAt])
   @@index([status, createdAt])
   @@map("support_tickets")
+}
+
+/// One message on a support ticket (Phase 5 / Module 8): a reply from the
+/// customer, a reply from TalentFlow staff, or an internal staff note the
+/// workspace never sees. Tenant-scoped like its ticket; staff write it from
+/// the console through `asSystem()`.
+model SupportTicketMessage {
+  id           String   @id @default(cuid())
+  tenantId     String
+  ticketId     String
+  /// CUSTOMER | STAFF
+  authorType   String
+  authorUserId String?
+  /// Name shown in the thread; kept so a removed user still reads sensibly.
+  authorName   String
+  body         String
+  /// Staff-only note: never returned to the workspace, never emailed.
+  internal     Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author User?         @relation("SupportTicketMessageAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+  @@index([tenantId])
+  @@map("support_ticket_messages")
 }
 
 // -----------------------------------------------------------------------------
@@ -3332,30 +3367,30 @@ model TrustedDevice {
 
 /// Workspace security and data-retention settings, one row per tenant.
 model TenantSecurityPolicy {
-  tenantId              String   @id
+  tenantId                 String   @id
   /// Every member must enrol TOTP before using the workspace.
-  require2fa            Boolean  @default(false)
+  require2fa               Boolean  @default(false)
   /// CIDR blocks (`203.0.113.0/24`, `2001:db8::/32`) or single IPs; empty = anywhere.
-  ipAllowlist           String[] @default([])
-  passwordMinLength     Int      @default(10)
+  ipAllowlist              String[] @default([])
+  passwordMinLength        Int      @default(10)
   /// Refuse passwords found in public breaches (HIBP k-anonymity range check).
-  passwordBreachCheck   Boolean  @default(true)
+  passwordBreachCheck      Boolean  @default(true)
   /// Force a change after this many days; null = never.
-  passwordMaxAgeDays    Int?
+  passwordMaxAgeDays       Int?
   /// Sign every session out after this many days, however active; null = refresh-token lifetime.
-  sessionMaxAgeDays     Int?
+  sessionMaxAgeDays        Int?
   /// `SAML` | `OIDC` | null. The sign-in flow itself ships later (see SECURITY.md §4).
-  ssoProtocol           String?
+  ssoProtocol              String?
   /// Non-secret IdP settings; secrets are encrypted inside (`clientSecretEncrypted`).
-  ssoConfig             Json     @default("{}")
-  ssoEnforced           Boolean  @default(false)
+  ssoConfig                Json     @default("{}")
+  ssoEnforced              Boolean  @default(false)
   /// Candidates with no activity for this many months are erased (anonymised); null = keep.
   candidateRetentionMonths Int?
   /// Keep audit entries this many days (min 90); null = the plan's retention, which also caps it.
-  auditRetentionDays    Int?
-  updatedById           String?
-  updatedAt             DateTime @updatedAt
-  createdAt             DateTime @default(now())
+  auditRetentionDays       Int?
+  updatedById              String?
+  updatedAt                DateTime @updatedAt
+  createdAt                DateTime @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -3422,16 +3457,16 @@ model ErasureRecord {
 
 /// Workspace deletion with a cooling-off period. Executed by the daily sweep.
 model TenantDeletionRequest {
-  id            String    @id @default(cuid())
-  tenantId      String
-  requestedById String?
+  id               String    @id @default(cuid())
+  tenantId         String
+  requestedById    String?
   requestedByEmail String
-  reason        String?
-  scheduledFor  DateTime
-  canceledAt    DateTime?
-  canceledById  String?
-  executedAt    DateTime?
-  createdAt     DateTime  @default(now())
+  reason           String?
+  scheduledFor     DateTime
+  canceledAt       DateTime?
+  canceledById     String?
+  executedAt       DateTime?
+  createdAt        DateTime  @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
@@ -3442,21 +3477,21 @@ model TenantDeletionRequest {
 
 /// Issued when a workspace is deleted (platform; outlives the tenant).
 model DeletionCertificate {
-  id             String   @id @default(cuid())
+  id          String   @id @default(cuid())
   /// `DC-2026-000123`
-  number         String   @unique
-  tenantId       String
-  tenantName     String
-  tenantSlug     String
-  requestedAt    DateTime
-  requestedBy    String
-  executedAt     DateTime @default(now())
+  number      String   @unique
+  tenantId    String
+  tenantName  String
+  tenantSlug  String
+  requestedAt DateTime
+  requestedBy String
+  executedAt  DateTime @default(now())
   /// Rows removed per table and files removed per storage prefix.
-  counts         Json     @default("{}")
+  counts      Json     @default("{}")
   /// What was kept and why (tax invoices).
-  retained       Json     @default("{}")
+  retained    Json     @default("{}")
   /// SHA-256 of the certificate document, so a copy can be verified.
-  sha256         String
+  sha256      String
 
   @@index([tenantId])
   @@map("deletion_certificates")
@@ -3464,20 +3499,19 @@ model DeletionCertificate {
 
 /// Tax invoices of a deleted workspace, kept for the statutory period (platform).
 model RetainedInvoice {
-  id               String   @id @default(cuid())
-  originalId       String   @unique
-  number           String   @unique
-  tenantId         String
-  issuedAt         DateTime
-  data             Json
-  pdfKey           String?
-  retainUntil      DateTime
-  createdAt        DateTime @default(now())
+  id          String   @id @default(cuid())
+  originalId  String   @unique
+  number      String   @unique
+  tenantId    String
+  issuedAt    DateTime
+  data        Json
+  pdfKey      String?
+  retainUntil DateTime
+  createdAt   DateTime @default(now())
 
   @@index([tenantId])
   @@map("retained_invoices")
 }
-
 
 // ---------------------------------------------------------------------------
 // Phase 5 / Module 5 — Super admin console (platform tables)
@@ -3487,31 +3521,31 @@ model RetainedInvoice {
 /// The current month is rewritten nightly; past months are frozen history,
 /// which is what MRR movements and NRR are computed from.
 model PlatformMetricSnapshot {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   /// First day of the month, UTC.
-  month          DateTime @db.Date
+  month          DateTime  @db.Date
   tenantId       String
   tenantName     String
   planCode       String?
   /// Subscription status at the snapshot (TRIALING, ACTIVE, PAST_DUE, CANCELED…).
   status         String
-  currency       String   @default("USD")
+  currency       String    @default("USD")
   /// Normalised monthly recurring revenue in the subscription currency, minor units.
-  mrrMinor       Int      @default(0)
+  mrrMinor       Int       @default(0)
   /// The same, converted to USD cents with `PLATFORM_FX_RATES`.
-  mrrUsdCents    Int      @default(0)
-  seats          Int      @default(0)
-  activeUsers    Int      @default(0)
-  aiCredits      Int      @default(0)
-  aiParses       Int      @default(0)
+  mrrUsdCents    Int       @default(0)
+  seats          Int       @default(0)
+  activeUsers    Int       @default(0)
+  aiCredits      Int       @default(0)
+  aiParses       Int       @default(0)
   /// What the AI usage cost us, USD cents (`AI_COST_*` settings).
-  aiCostUsdCents Int      @default(0)
-  healthScore    Int      @default(0)
+  aiCostUsdCents Int       @default(0)
+  healthScore    Int       @default(0)
   trialStartedAt DateTime?
   /// First time the workspace paid (subscription ACTIVE outside a trial).
   convertedAt    DateTime?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@unique([month, tenantId])
   @@index([tenantId])
