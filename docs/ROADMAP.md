@@ -156,5 +156,5 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Job board publishing (LinkedIn, Indeed, Naukri, Dice)
 - [x] Public careers page per tenant
 - [ ] LinkedIn sourcing Chrome extension
-- [ ] Public REST API + webhooks
+- [x] Public REST API + webhooks
 - [ ] Candidate portal & client portal

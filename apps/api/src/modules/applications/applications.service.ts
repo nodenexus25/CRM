@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import {
@@ -27,6 +27,8 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@/common/errors/
 import { requestContext } from '@/common/request-context';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { PipelineService } from '@/modules/pipeline/pipeline.service';
+import { WebhookEmitter } from '@/modules/webhooks/webhook-emitter';
+import { applicationEventData } from '@/modules/webhooks/webhook-events';
 
 const DAY_MS = 86_400_000;
 
@@ -126,6 +128,7 @@ export class ApplicationsService {
     private readonly prisma: PrismaService,
     private readonly pipeline: PipelineService,
     private readonly audit: AuditService,
+    @Optional() private readonly webhooks?: WebhookEmitter,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -358,6 +361,9 @@ export class ApplicationsService {
       description: `Added ${createdIds.length} candidate(s) to ${job.referenceCode}`,
     });
 
+    for (const application of added) {
+      await this.webhooks?.emit(tenantId, 'application.created', applicationEventData(application));
+    }
     return { added, skipped };
   }
 
@@ -543,7 +549,9 @@ export class ApplicationsService {
       description: `${subject} (${destination.category})`,
     });
 
-    return this.detail(applicationId);
+    const detail = await this.detail(applicationId);
+    await this.webhooks?.emit(tenantId, 'application.stage_changed', applicationEventData(detail, { previousStageId: application.stageId }));
+    return detail;
   }
 
   async reject(

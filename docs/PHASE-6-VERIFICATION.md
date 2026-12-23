@@ -196,3 +196,56 @@ Found at the gate: the Phase 2 parser's `anthropic` path could not work. It defa
 - The careers page lists up to 500 jobs on one page, with no search or filters yet.
 - No in-app notification for a new careers application yet. It shows on the pipeline and in the activity feed.
 - A résumé upload that is never confirmed (the browser closed mid-upload) leaves the application without a résumé; the reserved row stays `PENDING` with no parse.
+
+---
+
+## Module 4 — Public REST API & webhooks (2026-12-23)
+
+### What shipped
+
+- **Data** (migration `20261229130000_phase6_open_api`, RLS on all three tables):
+  - `api_keys`: owner, name, display prefix, keyed hash (unique), scopes, last used (time and IP), expiry, revocation;
+  - `webhook_endpoints`: URL, events, sealed secret, on/off, consecutive failures, why it was switched off, last delivery;
+  - `webhook_deliveries`: event, payload, `PENDING` / `SUCCEEDED` / `FAILED`, attempts, response status and first 2 KB, error, duration, next attempt. Kept 30 days.
+- **API keys** (`/api-keys`, any signed-in user; admins see and revoke everyone's with `?all=true`):
+  - `tf_live_…` keys, shown once and stored as an HMAC;
+  - six scopes (`candidates:read/write`, `jobs:read`, `applications:read/write`, `clients:read`);
+  - expiry after 30, 90 or 365 days, or never; at most 25 active keys a user;
+  - creation needs a plan with API calls (Starter answers 402). `apiCallsPerMonth` is now a live, metered limit (the `phase: 6` marker is gone, so it shows in billing usage).
+- **Authentication**: `JwtAuthGuard` accepts a key (`Authorization: Bearer tf_live_…` or `X-Api-Key`) only on `@ApiKeyRoute` controllers, and refuses keys everywhere else.
+  - The owner is resolved as for a session, then narrowed to scopes ∩ current permissions. The principal is never a super admin.
+  - The IP allowlist applies, and CSRF does not (no cookie).
+  - Unknown keys are counted per IP, and the use of each key is recorded at most once a minute.
+- **`/api/v1/open`** (`OpenApiController`, behind `ApiQuotaGuard`):
+  - routes: `GET me`; `GET/POST candidates`, `GET/PATCH candidates/:id`; `GET jobs`, `GET jobs/:id` (with pipeline stages); `GET/POST applications`, `GET applications/:id`, `POST applications/:id/move`; `GET clients`, `GET clients/:id`;
+  - every route goes through the same service as the web app, so `_own` scoping, contact-detail masking, plan limits, duplicate checks and webhooks are identical. Lists answer `{ data, meta }`, and writes are audited;
+  - each call is rate-limited per key (`X-RateLimit-*`, 429 + `Retry-After`) and metered against `apiCallsPerMonth` (402 past the limit);
+  - `GET /open/openapi.json` (public) is a hand-written OpenAPI 3.1 document, covering the paths, schemas, scopes, the signature scheme and the `webhooks` section.
+- **Webhooks** (`/webhooks`, `tenant:manage_settings`):
+  - management: add, edit, switch on or off, delete; new secret; "Send test" (a `ping`, delivered at once, which never counts towards switching the endpoint off); delivery log with detail and replay (a new delivery id);
+  - events: `candidate.created/updated`, `job.created/updated/status_changed`, `application.created/stage_changed`, `placement.created`. They are emitted by the owning services after commit (offer accepted → placement) through a global `WebhookEmitter` that never fails the user's action;
+  - delivery: on the `webhooks` queue, signed, SSRF-safe (https only; internal addresses refused at save and at connect), no redirects, 10 s timeout, 8 attempts with exponential backoff. After 5 deliveries in a row fail every attempt, the endpoint is switched off. The nightly cleanup removes logs older than 30 days.
+- **Web**: **Settings → API & webhooks**:
+  - base URL and a link to the OpenAPI reference;
+  - API keys: create with scopes and expiry, the key shown once with copy, list with status and last use, revoke, and "everyone's keys" for admins;
+  - webhooks (admins): add with events, the secret shown once, on/off, Send test, new secret, delete, and the delivery log (status, answer, attempts, payload and response, replay).
+- **Config**: `API_RATE_LIMIT_PER_MINUTE`, `WEBHOOK_TIMEOUT_MS` and `WEBHOOK_ALLOW_PRIVATE_TARGETS` (ignored in production), documented in `.env.example` and DEPLOYMENT.md. SECURITY.md §3 registers the two new `asSystem` call sites (key lookup, log cleanup), and §10 describes the API and webhook controls.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit `open-api.spec.ts`: scope ∩ owner permissions (never more than the owner, unknown scopes grant nothing); `authenticate` (malformed / unknown → 401 without or with one lookup, revoked, expired, owner narrowed, never super admin, use recorded); keyed hash is case-sensitive and does not contain the key; blocked and allowed addresses (IPv4, IPv6, mapped forms, metadata); URL rules (https, credentials, localhost / `.internal`, literal internal IPs); DNS-time refusal of a name resolving to loopback in both lookup modes; signature format; delivery to a local receiver (headers, 2 KB cap), no redirect following, refusal without private targets; job public shape has no margins, bill rates, custom fields or contact; every `OpenApiController` route is in the OpenAPI document | ✅ 34/34 |
+| `pnpm --filter @talentflow/api test` | ✅ 282/282 (37 suites) |
+| `tsc` api (src + tests) and web; eslint on touched files | ✅ 0 errors |
+| `pnpm --filter @talentflow/web build` (route `/settings/api`) | ✅ |
+| `test/open-api.e2e-spec.ts`: key shown once, hash stored, list without secret; `/open` with bearer and `X-Api-Key`, workspace isolation, rate-limit headers, public shape; out-of-scope 403, key on an app route 403, session on `/open` 401, unknown key 401; viewer's key cannot write; create / duplicate 409 / patch / job with stages and no margin / add to job / repeat 409 / move stage / filter; metering (2 calls → 2 usage events), revoked → 401, Starter → 402 for keys and webhooks; admin sees and revokes all, recruiter only own; OpenAPI document unauthenticated; webhook admin-only, secret hidden after creation, other workspace's change not delivered, one signed delivery with verified HMAC and no email in the body, log shows SUCCEEDED, unsubscribed event queues nothing; test ping, rotation, failed ping recorded without counting, replay delivered with its own id; unsafe URLs → 422 | ⏳ written, not yet run (Docker not running) |
+| Playwright `e2e/open-api.spec.ts` (create a key, use it with no session, scope 403, revoke → 401; add and delete a webhook endpoint) | ⏳ written, not yet run |
+
+### Known limitations
+
+- Lists page by number (`page`, `pageSize` ≤ 100), not by cursor, and have no `updatedSince` filter yet: integrations that sync should use webhooks for changes.
+- The API covers candidates, jobs (read), applications and clients (read). Interviews, offers, placements, notes, files and job writes are not exposed yet.
+- Rate limiting is a fixed one-minute window per key, not a sliding window, and fails open if Redis is down.
+- Webhook payloads are thin by design; a receiver calls the API for full records.
+- There is no email when an endpoint is switched off for failures; the settings page shows the reason.

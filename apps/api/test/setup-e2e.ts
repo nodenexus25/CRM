@@ -49,6 +49,8 @@ process.env.EMAIL_WEBHOOK_SECRET = 'e2e-webhook-secret-value';
 process.env.SES_SNS_TOPIC_ARNS = 'arn:aws:sns:ap-south-1:000000000000:talentflow-e2e-ses';
 // Turnstile stays off in e2e (unit-tested with a stub fetcher).
 process.env.TURNSTILE_SECRET_KEY = '';
+// Phase 6 / Module 4: webhook receivers in tests listen on 127.0.0.1 over plain http.
+process.env.WEBHOOK_ALLOW_PRIVATE_TARGETS = 'true';
 
 // Billing (Phase 5): the fake provider, and a GST-registered seller in
 // Karnataka so CGST/SGST, IGST and export invoices are all exercised.

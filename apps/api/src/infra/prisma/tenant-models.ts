@@ -116,6 +116,10 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   // Careers page & job boards (Phase 6 / Module 3)
   'CareersSettings',
   'JobPosting',
+  // Public API & webhooks (Phase 6 / Module 4)
+  'ApiKey',
+  'WebhookEndpoint',
+  'WebhookDelivery',
   // Account security & compliance (Phase 5 / Module 4)
   'UserTwoFactor',
   'TrustedDevice',

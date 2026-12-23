@@ -28,6 +28,8 @@ import type { TenantScopedClient } from '@/infra/prisma/tenancy.extension';
 
 import { buildDedupeKey, compileBooleanQuery, normalizeEmail, normalizeLinkedin, normalizePhone } from './candidate-search';
 import { EntitlementService } from '@/modules/entitlements/entitlement.service';
+import { WebhookEmitter } from '@/modules/webhooks/webhook-emitter';
+import { candidateEventData } from '@/modules/webhooks/webhook-events';
 
 /**
  * The extended client's transaction type. `$transaction` hands back the
@@ -178,6 +180,7 @@ export class CandidatesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Optional() private readonly entitlements?: EntitlementService,
+    @Optional() private readonly webhooks?: WebhookEmitter,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -349,7 +352,9 @@ export class CandidatesService {
       description: `Created candidate ${candidate.firstName} ${candidate.lastName}`,
     });
 
-    return this.detail(candidate.id);
+    const detail = await this.detail(candidate.id);
+    await this.webhooks?.emit(tenantId, 'candidate.created', candidateEventData(detail));
+    return detail;
   }
 
   async update(candidateId: string, input: UpdateCandidateRequest): Promise<CandidateDetail> {
@@ -440,7 +445,9 @@ export class CandidatesService {
       description: `Updated candidate ${existing.firstName} ${existing.lastName}`,
     });
 
-    return this.detail(candidateId);
+    const detail = await this.detail(candidateId);
+    await this.webhooks?.emit(requireTenant(), 'candidate.updated', candidateEventData(detail));
+    return detail;
   }
 
   async updateOwner(candidateId: string, input: UpdateCandidateOwnerRequest): Promise<CandidateDetail> {

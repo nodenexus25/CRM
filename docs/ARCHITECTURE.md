@@ -478,6 +478,8 @@ No secret is ever committed; `docker-compose.yml` uses local-only throwaway cred
 | AI matching | `MatchingService` + `EmbeddingsService` over `pgvector` `candidate_embeddings` (HNSW), explainable `scoreMatch` — **shipped** | ✅ 6 |
 | AI writing | `AiWritingService`: job-description drafts (`templateJd` offline) and stored candidate summaries (`ai_summaries`, stale by source hash) — **shipped** | ✅ 6 |
 | Job boards | `JobBoardPublisher`: XML feeds (Indeed, LinkedIn, RSS) and API publishers (`HttpJobBoardPublisher` for Naukri / Dice `[ext]`, `FakeJobBoardPublisher` outside production) on the `job-boards` queue — **shipped** | ✅ 6 |
+| Public API | `/api/v1/open/*` (`OpenApiController`, `@ApiKeyRoute`): personal API keys authenticated in `JwtAuthGuard`, scopes ∩ owner permissions, `ApiQuotaGuard` (per-key rate limit + `apiCallsPerMonth`), public DTO mappers, OpenAPI 3.1 at `/open/openapi.json` — **shipped** | ✅ 6 |
+| Webhooks | `WebhookEmitter.emit(tenant, event, data)` (global, called by the owning services after commit) → `webhook_deliveries` → `webhooks` queue (signed POST, SSRF-safe lookup, backoff, auto-disable) — **shipped** | ✅ 6 |
 | Resume parsing | `ResumeParser` (LLM impl + regex fallback) — **shipped** | ✅ 2 |
 | Payments | `PaymentProvider` (Stripe, Razorpay) | 5 |
 | Search | `SearchAdapter` — Postgres adapter **shipped**, OpenSearch later | ✅ 2 / 6 |

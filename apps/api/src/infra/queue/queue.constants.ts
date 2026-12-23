@@ -19,6 +19,7 @@ export const QUEUE_NAMES = {
   platform: 'platform',
   matching: 'matching',
   jobBoards: 'job-boards',
+  webhooks: 'webhooks',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -126,3 +127,6 @@ export type MatchingJob = { kind: 'sweep' } | { kind: 'backfill'; tenantId: stri
 
 /** Phase 6 / Module 3: push or remove an API job-board posting; retire postings of jobs no longer public. */
 export type JobBoardsJob = { kind: 'sync'; tenantId: string; postingId: string } | { kind: 'sweep' };
+
+/** Phase 6 / Module 4: one webhook delivery, or the nightly delivery-log cleanup. */
+export type WebhooksJob = { kind: 'deliver'; tenantId: string; deliveryId: string } | { kind: 'cleanup' };

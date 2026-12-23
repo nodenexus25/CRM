@@ -261,3 +261,14 @@ export class HumanCheckFailedError extends AppError {
   }
 }
 
+
+/** Too many requests for one API key or address (Phase 6 / Module 4). */
+export class RateLimitedError extends AppError {
+  constructor(message = 'Too many requests. Slow down and try again shortly.', retryAfterSeconds?: number) {
+    super(message, {
+      status: HttpStatus.TOO_MANY_REQUESTS,
+      code: ERROR_CODES.RATE_LIMITED,
+      details: retryAfterSeconds === undefined ? undefined : { retryAfterSeconds },
+    });
+  }
+}

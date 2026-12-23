@@ -162,6 +162,10 @@ export const envSchema = z
     NAUKRI_API_KEY: z.string().trim().optional(),
     DICE_API_URL: z.string().trim().url().optional().or(z.literal('')),
     DICE_API_KEY: z.string().trim().optional(),
+    // Phase 6 / Module 4: public API and webhooks.
+    API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(300),
+    WEBHOOK_ALLOW_PRIVATE_TARGETS: envFlag(false),
+    WEBHOOK_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30_000).default(10_000),
 
     SEED_DEMO_EMAIL: z.string().trim().default('admin@acme-demo.test'),
     SEED_DEMO_PASSWORD: z.string().trim().default('Passw0rd!23'),

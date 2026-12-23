@@ -51,3 +51,4 @@ export * from './ai';
 export * from './ai-writing';
 export * from './careers';
 export * from './matching';
+export * from './open-api';

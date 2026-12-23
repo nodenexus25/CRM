@@ -126,6 +126,15 @@ export interface AppConfig {
     jobBoards: Record<'NAUKRI' | 'DICE', { apiUrl: string; apiKey: string } | null>;
   };
 
+  /** Phase 6 / Module 4: public API keys and outgoing webhooks. */
+  openApi: {
+    /** Requests per minute per API key. */
+    rateLimitPerMinute: number;
+    /** Allow webhook URLs on private, loopback and link-local addresses, and plain http (development and tests only). */
+    allowPrivateTargets: boolean;
+    webhookTimeoutMs: number;
+  };
+
   seed: { demoEmail: string; demoPassword: string };
 
   /** Phase 5 / Module 4: second factor, password policy, data rights. */
@@ -322,6 +331,12 @@ export function configuration(): AppConfig {
         NAUKRI: env.NAUKRI_API_URL && env.NAUKRI_API_KEY ? { apiUrl: env.NAUKRI_API_URL, apiKey: env.NAUKRI_API_KEY } : null,
         DICE: env.DICE_API_URL && env.DICE_API_KEY ? { apiUrl: env.DICE_API_URL, apiKey: env.DICE_API_KEY } : null,
       },
+    },
+
+    openApi: {
+      rateLimitPerMinute: Number(env.API_RATE_LIMIT_PER_MINUTE ?? 300),
+      allowPrivateTargets: nodeEnv !== 'production' && env.WEBHOOK_ALLOW_PRIVATE_TARGETS === 'true',
+      webhookTimeoutMs: Number(env.WEBHOOK_TIMEOUT_MS ?? 10_000),
     },
 
     seed: {

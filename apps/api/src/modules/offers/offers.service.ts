@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import {
@@ -25,6 +25,7 @@ import { PrismaService } from '@/infra/prisma/prisma.service';
 import { MetricsInvalidationService } from '@/modules/metrics/metrics-invalidation.service';
 import type { TenantScopedClient } from '@/infra/prisma/tenancy.extension';
 import { PipelineService } from '@/modules/pipeline/pipeline.service';
+import { WebhookEmitter } from '@/modules/webhooks/webhook-emitter';
 
 /**
  * The client Prisma hands to a `$transaction` callback — the tenancy-extended
@@ -105,6 +106,7 @@ export class OffersService {
     private readonly pipeline: PipelineService,
     private readonly audit: AuditService,
     private readonly invalidation: MetricsInvalidationService,
+    @Optional() private readonly webhooks?: WebhookEmitter,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -322,6 +324,7 @@ export class OffersService {
       'PLACEMENT',
     );
 
+    let placementId: string | null = null;
     await this.prisma.client.$transaction(async (tx) => {
       await tx.offer.update({
         where: { id },
@@ -346,7 +349,7 @@ export class OffersService {
           data: { offerId: offer.id, updatedById: userId },
         });
       } else {
-        await tx.placement.create({
+        const placement = await tx.placement.create({
           data: {
             tenantId,
             applicationId: offer.applicationId,
@@ -368,6 +371,7 @@ export class OffersService {
           },
           select: { id: true },
         });
+        placementId = placement.id;
       }
 
       await tx.application.update({
@@ -427,6 +431,20 @@ export class OffersService {
       description: 'Offer accepted and a placement created',
     });
 
+    if (placementId) {
+      await this.webhooks?.emit(tenantId, 'placement.created', {
+        placement: {
+          id: placementId,
+          status: 'ACTIVE',
+          startDate: startDate?.toISOString() ?? null,
+          offerId: offer.id,
+          applicationId: offer.applicationId,
+          jobId: offer.application.jobId,
+          candidateId: offer.application.candidateId,
+          clientId: offer.application.job.clientId ?? null,
+        },
+      });
+    }
     return this.present(id);
   }
 

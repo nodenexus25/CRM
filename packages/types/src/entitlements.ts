@@ -51,7 +51,7 @@ export const LIMITS: Record<LimitKey, LimitDefinition> = {
   emailsPerDay: { label: 'Emails', unit: 'emails / day', window: 'day', description: 'Emails sent from the app.' },
   scheduledReports: { label: 'Scheduled reports', unit: 'schedules', window: 'level', description: 'Active report schedules.' },
   customDashboards: { label: 'Custom dashboards', unit: 'dashboards', window: 'level', description: 'Dashboards built by the workspace.' },
-  apiCallsPerMonth: { label: 'API calls', unit: 'calls / month', window: 'month', description: 'Public API requests.', phase: 6 },
+  apiCallsPerMonth: { label: 'API calls', unit: 'calls / month', window: 'month', description: 'Public API requests.' },
 };
 
 // -----------------------------------------------------------------------------

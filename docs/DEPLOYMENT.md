@@ -77,6 +77,9 @@ Scale the two independently: a slow PDF or a burst of bulk email never takes HTT
 | `API_INTERNAL_URL` | optional: how the web server reaches the API for server-rendered careers pages (e.g. `http://api:4000`); defaults to `NEXT_PUBLIC_API_URL` |
 | `NAUKRI_API_URL` + `NAUKRI_API_KEY`, `DICE_API_URL` + `DICE_API_KEY` | job-board posting APIs (Phase 6 / Module 3); a board stays off until both are set. Confirm the request mapping with the partner before turning one on |
 | `INTEGRATIONS_FAKE_ENABLED` | ignored in production (partner test doubles never run there); on by default elsewhere |
+| `API_RATE_LIMIT_PER_MINUTE` | requests a minute per public API key (Phase 6 / Module 4); default 300. Monthly volume is the plan's `apiCallsPerMonth` |
+| `WEBHOOK_TIMEOUT_MS` | how long a webhook receiver has to answer; default 10000 |
+| `WEBHOOK_ALLOW_PRIVATE_TARGETS` | development and tests only: lets webhooks go to http and private / loopback addresses. Ignored in production |
 | `APP_VERSION` | the image tag (set by the workflow) |
 
 **Secrets.** On AWS everything secret lives in one Secrets Manager secret, `talentflow-<env>/app`.

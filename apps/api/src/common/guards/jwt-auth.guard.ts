@@ -4,12 +4,14 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 
 import {
+  ForbiddenError,
   IpNotAllowedError,
   PasswordExpiredError,
   TwoFactorSetupRequiredError,
   UnauthorizedError,
 } from '../errors/domain-errors';
 import { ALLOW_DURING_SECURITY_SETUP_KEY } from '../decorators/security.decorator';
+import { API_KEY_ROUTE_KEY } from '../decorators/api-key.decorator';
 import type { AuthenticatedUser } from '../auth/principal';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { requestContext } from '../request-context';
@@ -17,6 +19,7 @@ import { readCookie } from '../http/cookies';
 import type { AppConfig } from '@/config/configuration';
 import { SessionService } from '@/modules/auth/session.service';
 import { TokenService } from '@/modules/auth/token.service';
+import { ApiKeysService } from '@/modules/open-api/api-keys.service';
 import { ipAllowed } from '@/modules/security/ip-allowlist';
 import { SecurityPolicyService } from '@/modules/security/security-policy.service';
 import { SessionsService } from '@/modules/security/sessions.service';
@@ -45,6 +48,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly session: SessionService,
     private readonly sessions: SessionsService,
     private readonly policies: SecurityPolicyService,
+    private readonly apiKeys: ApiKeysService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -57,6 +61,25 @@ export class JwtAuthGuard implements CanActivate {
     if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+
+    // Phase 6 / Module 4: the public API takes API keys and nothing else, and
+    // API keys work nowhere else.
+    const apiRoute = this.reflector.getAllAndOverride<boolean>(API_KEY_ROUTE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    const apiKey = this.extractApiKey(request);
+    if (apiRoute || apiKey) {
+      if (!apiRoute) {
+        throw new ForbiddenError('API keys only work on the public API (/api/v1/open).');
+      }
+      if (!apiKey) {
+        throw new UnauthorizedError('Send an API key: "Authorization: Bearer tf_live_…" or "X-Api-Key".');
+      }
+      await this.authenticateApiKey(request, apiKey);
+      return true;
+    }
+
     const extracted = this.extractToken(request);
     if (!extracted) {
       throw new UnauthorizedError();
@@ -123,6 +146,36 @@ export class JwtAuthGuard implements CanActivate {
     ) {
       throw new PasswordExpiredError();
     }
+  }
+
+  private async authenticateApiKey(request: AuthenticatedRequest, apiKey: string): Promise<void> {
+    const ip = requestContext.get()?.ip;
+    const user = await this.apiKeys.authenticate(apiKey, ip);
+    // The workspace IP allowlist binds integrations too; 2FA and password age do not (no person signs in).
+    const policy = await this.policies.get(user.tenantId);
+    if (!ipAllowed(policy.ipAllowlist, ip)) {
+      throw new IpNotAllowedError();
+    }
+    request.user = user;
+    requestContext.patch({
+      tenantId: user.tenantId,
+      userId: user.id,
+      permissions: user.permissions,
+      isSuperAdmin: false,
+      isImpersonating: false,
+      authMethod: 'apikey',
+      apiKeyId: user.apiKey?.id,
+    });
+  }
+
+  /** `X-Api-Key: tf_live_…`, or a bearer token that is an API key rather than a JWT. */
+  private extractApiKey(request: AuthenticatedRequest): string | null {
+    const header = request.headers['x-api-key'];
+    const value = Array.isArray(header) ? header[0] : header;
+    if (value?.trim()) return value.trim();
+    const authorization = request.headers.authorization;
+    if (authorization?.startsWith('Bearer tf_')) return authorization.slice('Bearer '.length).trim();
+    return null;
   }
 
   private extractToken(request: AuthenticatedRequest): ExtractedToken | null {

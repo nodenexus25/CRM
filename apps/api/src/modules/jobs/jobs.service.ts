@@ -28,6 +28,8 @@ import { PrismaService } from '@/infra/prisma/prisma.service';
 import type { TenantScopedClient } from '@/infra/prisma/tenancy.extension';
 import { PipelineService } from '@/modules/pipeline/pipeline.service';
 import { EntitlementService } from '@/modules/entitlements/entitlement.service';
+import { WebhookEmitter } from '@/modules/webhooks/webhook-emitter';
+import { jobEventData } from '@/modules/webhooks/webhook-events';
 
 /**
  * The transaction-scoped handle yielded inside `prisma.client.$transaction(fn)`.
@@ -88,6 +90,7 @@ export class JobsService {
     private readonly pipeline: PipelineService,
     private readonly audit: AuditService,
     @Optional() private readonly entitlements?: EntitlementService,
+    @Optional() private readonly webhooks?: WebhookEmitter,
   ) {}
 
   // ---------------------------------------------------------------------------
@@ -327,7 +330,9 @@ export class JobsService {
       description: `Created job ${job.referenceCode}`,
     });
 
-    return this.detail(job.id);
+    const detail = await this.detail(job.id);
+    await this.webhooks?.emit(tenantId, 'job.created', jobEventData(detail));
+    return detail;
   }
 
   async update(jobId: string, input: UpdateJobRequest): Promise<JobDetail> {
@@ -400,7 +405,9 @@ export class JobsService {
       description: `Updated job ${existing.referenceCode}`,
     });
 
-    return this.detail(jobId);
+    const detail = await this.detail(jobId);
+    await this.webhooks?.emit(requireTenant(), 'job.updated', jobEventData(detail));
+    return detail;
   }
 
   async remove(jobId: string): Promise<{ deleted: true }> {
@@ -551,7 +558,9 @@ export class JobsService {
       description: `${job.referenceCode}: ${job.status} → ${input.status}`,
     });
 
-    return this.detail(jobId);
+    const detail = await this.detail(jobId);
+    await this.webhooks?.emit(requireTenant(), 'job.status_changed', jobEventData(detail, { previousStatus: job.status }));
+    return detail;
   }
 
   async assignRecruiters(jobId: string, input: AssignRecruitersRequest): Promise<JobDetail> {

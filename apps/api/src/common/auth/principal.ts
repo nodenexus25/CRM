@@ -51,6 +51,8 @@ export interface AuthenticatedUser {
   twoFactorEnabled?: boolean;
   /** When the password was last set (falls back to the account creation date). */
   passwordSetAt?: Date | null;
+  /** Phase 6 / Module 4: the API key this request authenticated with, if any. */
+  apiKey?: { id: string; scopes: string[] };
 }
 
 /** A super admin signed in through the platform sign-in (2FA): the only session that reaches platform routes. */

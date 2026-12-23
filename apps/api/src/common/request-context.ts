@@ -27,7 +27,9 @@ export interface RequestContext {
    * How the request proved its identity. Cookie-authenticated writes require a
    * CSRF token; bearer-token calls do not, because nothing is sent ambiently.
    */
-  authMethod?: 'cookie' | 'bearer';
+  authMethod?: 'cookie' | 'bearer' | 'apikey';
+  /** Set when the request authenticated with a public API key (Phase 6 / Module 4). */
+  apiKeyId?: string;
   ip?: string;
   userAgent?: string;
 }

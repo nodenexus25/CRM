@@ -764,6 +764,9 @@ model Tenant {
   aiSummaries             AiSummary[]
   careersSettings         CareersSettings?
   jobPostings             JobPosting[]
+  apiKeys                 ApiKey[]
+  webhookEndpoints        WebhookEndpoint[]
+  webhookDeliveries       WebhookDelivery[]
   roles                   Role[]
   rolePermissions         RolePermission[]
   userRoles               UserRole[]
@@ -927,6 +930,8 @@ model User {
   matchRuns             MatchRun[]             @relation("MatchRunCreatedBy")
   aiSummaries           AiSummary[]            @relation("AiSummaryCreatedBy")
   jobPostings           JobPosting[]           @relation("JobPostingCreatedBy")
+  apiKeys               ApiKey[]               @relation("ApiKeyOwner")
+  webhookEndpoints      WebhookEndpoint[]      @relation("WebhookEndpointCreatedBy")
   twoFactor             UserTwoFactor?
   trustedDevices        TrustedDevice[]
   /// Set by a password change/reset; with a tenant max age, forces a change.
@@ -2976,6 +2981,91 @@ model JobPosting {
   @@unique([jobId, board])
   @@index([tenantId, board, status])
   @@map("job_postings")
+}
+
+/// A personal API key (Phase 6 / Module 4). Only the keyed hash of the secret
+/// is stored; the key acts as its owner, narrowed to `scopes`.
+model ApiKey {
+  id          String    @id @default(cuid())
+  tenantId    String
+  userId      String
+  name        String
+  /// First characters of the key, shown so users can tell keys apart.
+  prefix      String
+  /// HMAC-SHA256 of the full key under the platform encryption key.
+  hash        String    @unique
+  /// `ApiScope[]`
+  scopes      String[]
+  lastUsedAt  DateTime?
+  lastUsedIp  String?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  revokedById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation("ApiKeyOwner", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+  @@map("api_keys")
+}
+
+/// An HTTPS endpoint that receives signed event deliveries (Phase 6 / Module 4).
+model WebhookEndpoint {
+  id             String    @id @default(cuid())
+  tenantId       String
+  url            String
+  description    String?
+  /// `WebhookEvent[]`
+  events         String[]
+  /// Signing secret, sealed with the platform encryption key.
+  secretSealed   String
+  enabled        Boolean   @default(true)
+  /// Deliveries in a row that failed every attempt; reset by a success.
+  failureCount   Int       @default(0)
+  disabledAt     DateTime?
+  disabledReason String?
+  lastDeliveryAt DateTime?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy  User?             @relation("WebhookEndpointCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deliveries WebhookDelivery[]
+
+  @@index([tenantId, enabled])
+  @@map("webhook_endpoints")
+}
+
+/// One event sent (or being sent) to one endpoint. Kept for 30 days.
+model WebhookDelivery {
+  id             String    @id @default(cuid())
+  tenantId       String
+  endpointId     String
+  event          String
+  payload        Json
+  /// `PENDING` | `SUCCEEDED` | `FAILED`
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  responseStatus Int?
+  /// First 2 KB of the receiver's answer.
+  responseBody   String?
+  error          String?
+  durationMs     Int?
+  nextAttemptAt  DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId, createdAt])
+  @@index([tenantId, status])
+  @@index([createdAt])
+  @@map("webhook_deliveries")
 }
 
 /// A custom dashboard. System dashboards are defined in code
