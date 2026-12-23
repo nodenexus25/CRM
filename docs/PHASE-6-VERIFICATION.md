@@ -149,3 +149,50 @@ Found at the gate: the Phase 2 parser's `anthropic` path could not work. It defa
 - The template draft is serviceable but plain; the value is in the model path.
 - The inclusive-language check is a short English word list, so it gives advice and does not catch everything.
 - A user with only `candidate:read_own` does not see summaries, as with matching. Summaries need workspace-wide read, so a summary never reflects a record the user could not open.
+
+---
+
+## Module 3 — Careers page & job boards (2026-12-23)
+
+### What shipped
+
+- **Data** (migration `20261229120000_phase6_careers`, RLS on both new tables):
+  - `careers_settings`, one row per workspace: on/off (off by default), headline, intro, privacy notice, privacy-policy link, show pay;
+  - `jobs.publishOnCareers` and `jobs.slug` (unique per workspace);
+  - `job_postings`, one per job and board: status `PENDING` / `LIVE` / `FAILED` / `REMOVED`, external id and URL, error, attempts;
+  - `candidates.processingConsentAt` / `processingConsentSource`.
+- **Careers page**: a job is public when it is open, has "Show on the careers page" on, and the workspace's page is on (and the workspace is not suspended or cancelled). The public API gives `GET /public/careers/:workspace` (the list) and `GET /public/careers/:workspace/jobs/:slug`. The job answer carries a schema.org `JobPosting` (employment type, location or `TELECOMMUTE`, `validThrough` from the target fill date, `experienceRequirements`, and `baseSalary` only with "show pay"). The web app serves `/careers/<workspace>` and `/careers/<workspace>/<job>`: server-rendered with a one-minute cache, Open Graph metadata, a canonical URL and the JSON-LD in the page. Slugs come from the title; a clash adds the reference code, and a hand-picked clash is a 409.
+- **Applying** (`POST …/jobs/:slug/apply`, then `POST …/uploads/complete`):
+  - the form is rate-limited, behind Turnstile when it is configured, and has a honeypot (a success answer, nothing stored). Consent is required;
+  - a new applicant becomes a candidate (source `WEBSITE`, "Careers page", consent recorded) within the plan's candidate limit. A returning email adds the application to the existing profile and changes nothing on it;
+  - the applicant joins the first pipeline stage (application source `WEBSITE`), with the cover note on the stage history and the activity. Applying twice is harmless;
+  - the résumé is uploaded straight to storage and confirmed with a signed 30-minute token bound to the workspace. It is verified like an internal upload and queued for parsing, for a recruiter to review.
+- **Job boards** (`JobBoardPublisher`):
+  - feeds at `/public/feeds/:workspace/indeed.xml` (Indeed XML), `linkedin.xml` (LinkedIn Limited Listings) and `jobs.rss` (RSS 2.0). They list only public jobs posted to that board, and each item's apply link goes to the careers page. Every value is CDATA with `]]>` split; the feeds are cached for 15 minutes and marked `noindex`;
+  - API boards (Naukri, Dice) go through the `job-boards` queue. `HttpJobBoardPublisher` is a POST / PUT / DELETE adapter with a neutral JSON payload, marked `[ext]`: its mapping must be confirmed with each partner. Failures are classified, so 429 / 5xx / network errors retry five times with backoff and 4xx fails at once with the board's message. Without credentials a board is off, or in test mode (`FakeJobBoardPublisher`) outside production;
+  - a ten-minute sweep takes jobs that are closed, unpublished or deleted off every board. Turning off "Show on the careers page" does the same at once.
+- **API (in the app)**: `GET /careers/settings` (`tenant:read`), `PUT /careers/settings` (`tenant:manage_settings`); `GET/PUT /jobs/:id/publishing`, `POST /jobs/:id/postings`, `DELETE /jobs/:id/postings/:board` (`job:update`). Changes are audited.
+- **Web**:
+  - **Settings → Careers page**: on/off, public link, text, privacy notice, policy link, pay switch, feed addresses to give the boards, and each API board's state;
+  - a **Publishing** tab on jobs: careers toggle, web address, blockers, and each board with Post / Remove / Retry and its live status (refreshed while sending);
+  - the public pages and the application form (Turnstile widget, honeypot, consent box, résumé upload).
+- **Config**: `INTEGRATIONS_FAKE_ENABLED`, `NAUKRI_API_URL/KEY`, `DICE_API_URL/KEY`, and `API_INTERNAL_URL` for the web server (documented in `.env.example` and DEPLOYMENT.md).
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit `careers.spec.ts`: slugs, location, experience and pay text; text → escaped HTML lists; JSON-LD (fields, pay only when shown, remote → `TELECOMMUTE`, contract → `CONTRACTOR`); Indeed, LinkedIn and RSS feeds (no CDATA breakout, pay only when shown); board options per configuration; HTTP publisher (create, update, auth header, 4xx final, 5xx retryable, 404 on delete is fine); fake publisher; upload tokens (sign, verify, expire, forged payload, bad MAC) | ✅ 8/8 |
+| `pnpm --filter @talentflow/api test` | ✅ 248/248 |
+| `tsc` api (src + tests) and web; eslint on touched files | ✅ |
+| `pnpm --filter @talentflow/web build` | ✅ |
+| `test/careers.e2e-spec.ts`: off until enabled; only open published jobs listed; JSON-LD; slug clash → reference suffix, hand-picked clash → 409; apply with résumé through presigned PUT and complete, consent and source recorded, cover note on stage history, token bound to its workspace; returning applicant → one candidate, profile untouched, one application; honeypot stores nothing, no consent → 400, unknown job or other workspace → 404; Indeed feed lists only posted jobs (XML content type, unknown feed 404); Naukri pushed by the worker (fake), Dice 4xx → FAILED with the reason; closing the job → sweep removes every posting, API removal confirmed, page and feed empty; posting blocked until public; settings admin-only, viewer 403, other workspace 404 | ⏳ written, not yet run (Docker not running) |
+| Playwright `e2e/careers.spec.ts` (turn on, publish a job, post to Indeed, visitor applies with a résumé and sees the JSON-LD) | ⏳ written, not yet run |
+
+### Known limitations
+
+- Naukri and Dice adapters are `[ext]`: the payload is neutral and has not been checked against either partner's live API. Confirm the mapping when credentials are issued.
+- LinkedIn Limited Listings needs the feed registered with LinkedIn (a partner agreement); the feed format follows their XML fields but is validated only by our tests.
+- The careers page lists up to 500 jobs on one page, with no search or filters yet.
+- No in-app notification for a new careers application yet. It shows on the pipeline and in the activity feed.
+- A résumé upload that is never confirmed (the browser closed mid-upload) leaves the application without a résumé; the reserved row stays `PENDING` with no parse.

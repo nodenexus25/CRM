@@ -120,6 +120,12 @@ export interface AppConfig {
     };
   };
 
+  /** Phase 6 integrations. `fakeEnabled`: test doubles for partner APIs (never in production). */
+  integrations: {
+    fakeEnabled: boolean;
+    jobBoards: Record<'NAUKRI' | 'DICE', { apiUrl: string; apiKey: string } | null>;
+  };
+
   seed: { demoEmail: string; demoPassword: string };
 
   /** Phase 5 / Module 4: second factor, password policy, data rights. */
@@ -309,6 +315,14 @@ export function configuration(): AppConfig {
     },
 
     ai: resolveAiConfig(env),
+
+    integrations: {
+      fakeEnabled: nodeEnv !== 'production' && (env.INTEGRATIONS_FAKE_ENABLED === undefined ? true : env.INTEGRATIONS_FAKE_ENABLED !== 'false'),
+      jobBoards: {
+        NAUKRI: env.NAUKRI_API_URL && env.NAUKRI_API_KEY ? { apiUrl: env.NAUKRI_API_URL, apiKey: env.NAUKRI_API_KEY } : null,
+        DICE: env.DICE_API_URL && env.DICE_API_KEY ? { apiUrl: env.DICE_API_URL, apiKey: env.DICE_API_KEY } : null,
+      },
+    },
 
     seed: {
       demoEmail: env.SEED_DEMO_EMAIL ?? 'admin@acme-demo.test',

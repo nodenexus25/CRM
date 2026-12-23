@@ -762,6 +762,8 @@ model Tenant {
   aiRequests              AiRequest[]
   matchRuns               MatchRun[]
   aiSummaries             AiSummary[]
+  careersSettings         CareersSettings?
+  jobPostings             JobPosting[]
   roles                   Role[]
   rolePermissions         RolePermission[]
   userRoles               UserRole[]
@@ -924,6 +926,7 @@ model User {
   aiRequests            AiRequest[]            @relation("AiRequestUser")
   matchRuns             MatchRun[]             @relation("MatchRunCreatedBy")
   aiSummaries           AiSummary[]            @relation("AiSummaryCreatedBy")
+  jobPostings           JobPosting[]           @relation("JobPostingCreatedBy")
   twoFactor             UserTwoFactor?
   trustedDevices        TrustedDevice[]
   /// Set by a password change/reset; with a tenant max age, forces a change.
@@ -1305,6 +1308,11 @@ model Job {
 
   customFields Json @default("{}")
 
+  /// Listed on the workspace careers page and its job-board feeds (Phase 6 / Module 3).
+  publishOnCareers Boolean @default(false)
+  /// URL segment of the public job page; unique within the workspace.
+  slug             String?
+
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
@@ -1320,8 +1328,10 @@ model Job {
   pipelineStages JobPipelineStage[]
   applications   Application[]
   activities     Activity[]
+  postings       JobPosting[]
 
   @@unique([tenantId, referenceCode])
+  @@unique([tenantId, slug])
   @@index([tenantId, status])
   @@index([tenantId, status, priority])
   @@index([tenantId, clientId])
@@ -1506,6 +1516,11 @@ model Candidate {
   deletedAt       DateTime?
   createdById     String?
   updatedById     String?
+
+  /// When and where the candidate agreed to their data being processed
+  /// (the careers-page application form, Phase 6 / Module 3).
+  processingConsentAt     DateTime?
+  processingConsentSource String?
 
   tenant          Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   owner           User?                    @relation("CandidateOwner", fields: [ownerId], references: [id], onDelete: SetNull)
@@ -2912,6 +2927,55 @@ model AiSummary {
 
   @@unique([tenantId, entityType, entityId])
   @@map("ai_summaries")
+}
+
+/// The workspace careers page (Phase 6 / Module 3). Off until an admin turns it on.
+model CareersSettings {
+  id               String  @id @default(cuid())
+  tenantId         String  @unique
+  enabled          Boolean @default(false)
+  headline         String  @default("")
+  intro            String  @default("") @db.Text
+  privacyNotice    String  @default("") @db.Text
+  privacyPolicyUrl String?
+  showPay          Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("careers_settings")
+}
+
+/// A job on a board (Phase 6 / Module 3). Feed boards go live as soon as the
+/// row exists; API boards are pushed by the `job-boards` queue.
+model JobPosting {
+  id          String    @id @default(cuid())
+  tenantId    String
+  jobId       String
+  /// `JobBoard`
+  board       String
+  /// `PENDING` | `LIVE` | `FAILED` | `REMOVED`
+  status      String    @default("PENDING")
+  externalId  String?
+  externalUrl String?
+  error       String?
+  attempts    Int       @default(0)
+  postedAt    DateTime?
+  removedAt   DateTime?
+
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job       Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("JobPostingCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([jobId, board])
+  @@index([tenantId, board, status])
+  @@map("job_postings")
 }
 
 /// A custom dashboard. System dashboards are defined in code

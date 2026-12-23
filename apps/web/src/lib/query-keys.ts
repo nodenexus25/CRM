@@ -73,6 +73,12 @@ export const queryKeys = {
     candidateSummary: (id: string) => ['ai', 'candidate-summary', id] as const,
   },
 
+  careers: {
+    all: ['careers'] as const,
+    settings: ['careers', 'settings'] as const,
+    publishing: (jobId: string) => ['careers', 'publishing', jobId] as const,
+  },
+
   matching: {
     all: ['matching'] as const,
     job: (id: string) => ['matching', 'job', id] as const,

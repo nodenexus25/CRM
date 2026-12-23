@@ -153,8 +153,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Semantic candidate search
 - [ ] Gmail / Outlook two-way sync
 - [ ] Google / Microsoft calendar sync
-- [ ] Job board publishing (LinkedIn, Indeed, Naukri, Dice)
-- [ ] Public careers page per tenant
+- [x] Job board publishing (LinkedIn, Indeed, Naukri, Dice)
+- [x] Public careers page per tenant
 - [ ] LinkedIn sourcing Chrome extension
 - [ ] Public REST API + webhooks
 - [ ] Candidate portal & client portal

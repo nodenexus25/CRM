@@ -18,6 +18,7 @@ export const QUEUE_NAMES = {
   compliance: 'compliance',
   platform: 'platform',
   matching: 'matching',
+  jobBoards: 'job-boards',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -122,3 +123,6 @@ export type PlatformJob = { kind: 'metrics-rollup' };
 
 /** Phase 6 / Module 1: the two-minute embedding sweep and per-workspace backfills. */
 export type MatchingJob = { kind: 'sweep' } | { kind: 'backfill'; tenantId: string };
+
+/** Phase 6 / Module 3: push or remove an API job-board posting; retire postings of jobs no longer public. */
+export type JobBoardsJob = { kind: 'sync'; tenantId: string; postingId: string } | { kind: 'sweep' };

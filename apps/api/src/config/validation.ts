@@ -155,6 +155,14 @@ export const envSchema = z
     EMBEDDING_MODEL: z.string().trim().optional(),
     EMBEDDING_BASE_URL: z.string().trim().optional(),
 
+    // Integrations (Phase 6). Test doubles stand in for partner APIs outside production.
+    INTEGRATIONS_FAKE_ENABLED: envFlag(true),
+    /** Job-board posting APIs (Module 3); empty = that board is off. */
+    NAUKRI_API_URL: z.string().trim().url().optional().or(z.literal('')),
+    NAUKRI_API_KEY: z.string().trim().optional(),
+    DICE_API_URL: z.string().trim().url().optional().or(z.literal('')),
+    DICE_API_KEY: z.string().trim().optional(),
+
     SEED_DEMO_EMAIL: z.string().trim().default('admin@acme-demo.test'),
     SEED_DEMO_PASSWORD: z.string().trim().default('Passw0rd!23'),
   })

@@ -73,7 +73,10 @@ Scale the two independently: a slow PDF or a burst of bulk email never takes HTT
 | `MAIL_COMPANY_ADDRESS` | the postal address printed in every email footer (one line) |
 | `LOG_FORMAT`, `LOG_LEVEL` | `json` (the default in production), `info` |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE` | optional; `0.05` traces in production |
-| `TURNSTILE_SECRET_KEY` + `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Cloudflare Turnstile on signup and forgot-password |
+| `TURNSTILE_SECRET_KEY` + `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Cloudflare Turnstile on signup, forgot-password and the careers application form |
+| `API_INTERNAL_URL` | optional: how the web server reaches the API for server-rendered careers pages (e.g. `http://api:4000`); defaults to `NEXT_PUBLIC_API_URL` |
+| `NAUKRI_API_URL` + `NAUKRI_API_KEY`, `DICE_API_URL` + `DICE_API_KEY` | job-board posting APIs (Phase 6 / Module 3); a board stays off until both are set. Confirm the request mapping with the partner before turning one on |
+| `INTEGRATIONS_FAKE_ENABLED` | ignored in production (partner test doubles never run there); on by default elsewhere |
 | `APP_VERSION` | the image tag (set by the workflow) |
 
 **Secrets.** On AWS everything secret lives in one Secrets Manager secret, `talentflow-<env>/app`.

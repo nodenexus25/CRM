@@ -49,4 +49,5 @@ export * from './platform';
 export * from './leads';
 export * from './ai';
 export * from './ai-writing';
+export * from './careers';
 export * from './matching';

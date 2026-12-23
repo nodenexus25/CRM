@@ -29,6 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
+import { JobPublishingPanel } from '@/components/careers/job-publishing-panel';
 import { MatchPanel } from '@/components/matching/match-panel';
 import { useSession } from '@/providers/session-provider';
 
@@ -55,6 +56,7 @@ export default function JobDetailPage() {
 
   const canRead = has('job:read_all') || has('job:read_own');
   const canMatch = has('ai:use') && has('candidate:read_all') && has('job:read_all');
+  const canPublish = has('job:update');
 
   const job = useQuery({
     queryKey: queryKeys.jobs.detail(jobId),
@@ -156,6 +158,7 @@ export default function JobDetailPage() {
           <TabsTrigger value="activity">Activity</TabsTrigger>
           <TabsTrigger value="notes">Notes</TabsTrigger>
           {canMatch ? <TabsTrigger value="matches">Matches</TabsTrigger> : null}
+          {canPublish ? <TabsTrigger value="publishing">Publishing</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="pipeline">
@@ -177,6 +180,12 @@ export default function JobDetailPage() {
         {canMatch ? (
           <TabsContent value="matches">
             <MatchPanel mode="job" id={record.id} />
+          </TabsContent>
+        ) : null}
+
+        {canPublish ? (
+          <TabsContent value="publishing">
+            <JobPublishingPanel jobId={record.id} />
           </TabsContent>
         ) : null}
       </Tabs>

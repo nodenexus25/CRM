@@ -206,26 +206,7 @@ export class ResumesService {
   ): Promise<ResumeDetail> {
     const tenantId = requireTenant();
     const resume = await this.findResumeOrFail(resumeId);
-
-    const head = await this.storage.describeObject(resume.storageKey);
-    if (head.size === 0) {
-      throw new ValidationError('The upload did not reach storage. Please try again.');
-    }
-    if (head.size > RESUME_MAX_BYTES) {
-      await this.storage.remove(resume.storageKey).catch(() => undefined);
-      throw new ValidationError('Resume files must be 10 MB or smaller.');
-    }
-
-    const declared = resolveResumeKind(resume.mimeType, resume.fileName);
-    const detected = detectResumeKindFromBytes(
-      await this.storage.readPrefix(resume.storageKey, RESUME_SIGNATURE_BYTES),
-    );
-    if (!isKindCompatible(declared, detected)) {
-      await this.storage.remove(resume.storageKey).catch(() => undefined);
-      throw new ValidationError(
-        `That file does not look like a ${declared.toUpperCase()} document. Upload a PDF, DOCX, DOC, TXT or RTF resume.`,
-      );
-    }
+    const head = await this.verifyStoredUpload(resume);
 
     let candidateId = resume.candidateId;
     if (input.candidateId) {
@@ -266,6 +247,70 @@ export class ResumesService {
     });
 
     return this.detail(resumeId);
+  }
+
+  /** What actually landed in storage: present, within the cap, and the type it claims to be. */
+  private async verifyStoredUpload(resume: { storageKey: string; mimeType: string; fileName: string }): Promise<{ size: number; contentType?: string }> {
+    const head = await this.storage.describeObject(resume.storageKey);
+    if (head.size === 0) {
+      throw new ValidationError('The upload did not reach storage. Please try again.');
+    }
+    if (head.size > RESUME_MAX_BYTES) {
+      await this.storage.remove(resume.storageKey).catch(() => undefined);
+      throw new ValidationError('Resume files must be 10 MB or smaller.');
+    }
+
+    const declared = resolveResumeKind(resume.mimeType, resume.fileName);
+    const detected = detectResumeKindFromBytes(
+      await this.storage.readPrefix(resume.storageKey, RESUME_SIGNATURE_BYTES),
+    );
+    if (!isKindCompatible(declared, detected)) {
+      await this.storage.remove(resume.storageKey).catch(() => undefined);
+      throw new ValidationError(
+        `That file does not look like a ${declared.toUpperCase()} document. Upload a PDF, DOCX, DOC, TXT or RTF resume.`,
+      );
+    }
+    return head;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Careers page (Phase 6 / Module 3): an applicant uploads, nobody is signed in
+  // ---------------------------------------------------------------------------
+
+  /** Reserves a résumé upload for a careers-page applicant. Runs inside the tenant. */
+  async reserveCareersUpload(input: { candidateId: string; fileName: string; mimeType: string; sizeBytes: number }): Promise<{ resumeId: string; uploadUrl: string; headers: Record<string, string> }> {
+    const tenantId = requireTenant();
+    const ttl = this.config.get('storage', { infer: true }).signedUrlTtl;
+    await this.entitlements?.assertWithinLimit(tenantId, 'storageGb', input.sizeBytes / 1024 ** 3);
+    const storageKey = this.storage.buildKey(RESUME_STORAGE_PREFIX, tenantId, input.fileName);
+    const uploadUrl = await this.storage.getSignedPutUrl(storageKey, input.mimeType, ttl);
+    const resume = await this.prisma.client.candidateResume.create({
+      data: {
+        tenantId,
+        candidateId: input.candidateId,
+        fileName: input.fileName,
+        storageKey,
+        mimeType: input.mimeType,
+        sizeBytes: input.sizeBytes,
+        parseStatus: 'PENDING',
+        uploadedById: null,
+      },
+      select: { id: true },
+    });
+    return { resumeId: resume.id, uploadUrl, headers: { 'Content-Type': input.mimeType } };
+  }
+
+  /** The applicant's upload finished: verify it like any other, then parse it. */
+  async completeCareersUpload(resumeId: string): Promise<void> {
+    const tenantId = requireTenant();
+    const resume = await this.findResumeOrFail(resumeId);
+    if (resume.parseStatus !== 'PENDING' || resume.parsedAt) return;
+    const head = await this.verifyStoredUpload(resume);
+    await this.prisma.client.candidateResume.update({
+      where: { id: resumeId },
+      data: { sizeBytes: head.size, mimeType: head.contentType ?? resume.mimeType },
+    });
+    await this.enqueueParse({ tenantId, resumeId, candidateId: resume.candidateId, storageKey: resume.storageKey, parser: 'auto' });
   }
 
   // ---------------------------------------------------------------------------

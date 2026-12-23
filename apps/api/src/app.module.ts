@@ -45,6 +45,7 @@ import { ComplianceModule } from '@/modules/compliance/compliance.module';
 import { MarketingModule } from '@/modules/marketing/marketing.module';
 import { AiModule } from '@/modules/ai/ai.module';
 import { AiWritingModule } from '@/modules/ai-writing/ai-writing.module';
+import { CareersModule } from '@/modules/careers/careers.module';
 import { MatchingModule } from '@/modules/matching/matching.module';
 import { PlatformModule } from '@/modules/platform/platform.module';
 import { SecurityModule } from '@/modules/security/security.module';
@@ -157,6 +158,7 @@ import { pinoOptions } from '@/runtime/logging';
     AiModule,
     MatchingModule,
     AiWritingModule,
+    CareersModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
