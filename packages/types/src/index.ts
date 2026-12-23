@@ -48,4 +48,5 @@ export * from './security';
 export * from './platform';
 export * from './leads';
 export * from './ai';
+export * from './ai-writing';
 export * from './matching';

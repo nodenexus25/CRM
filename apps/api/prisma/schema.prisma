@@ -761,6 +761,7 @@ model Tenant {
   users                   User[]
   aiRequests              AiRequest[]
   matchRuns               MatchRun[]
+  aiSummaries             AiSummary[]
   roles                   Role[]
   rolePermissions         RolePermission[]
   userRoles               UserRole[]
@@ -922,6 +923,7 @@ model User {
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
   aiRequests            AiRequest[]            @relation("AiRequestUser")
   matchRuns             MatchRun[]             @relation("MatchRunCreatedBy")
+  aiSummaries           AiSummary[]            @relation("AiSummaryCreatedBy")
   twoFactor             UserTwoFactor?
   trustedDevices        TrustedDevice[]
   /// Set by a password change/reset; with a tenant max age, forces a change.
@@ -2884,6 +2886,32 @@ model MatchRun {
 
   @@index([tenantId, entityType, entityId, createdAt])
   @@map("match_runs")
+}
+
+/// The latest AI summary of a record (Phase 6 / Module 2). One per record;
+/// regenerating replaces it. `contentHash` is of the profile text it was
+/// written from, so the UI can say when the profile has changed since.
+model AiSummary {
+  id          String @id @default(cuid())
+  tenantId    String
+  /// `CANDIDATE`
+  entityType  String
+  entityId    String
+  contentHash String
+  /// `CandidateSummaryContent`
+  content     Json
+  /// `AiProvenance`
+  provenance  Json   @default("{}")
+
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("AiSummaryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, entityType, entityId])
+  @@map("ai_summaries")
 }
 
 /// A custom dashboard. System dashboards are defined in code

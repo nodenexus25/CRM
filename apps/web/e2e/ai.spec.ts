@@ -4,7 +4,8 @@ import { expect, test, type Page } from '@playwright/test';
  * Phase 6: AI in the app, with the offline provider the test stack runs.
  * Module 0: Settings → AI. Module 1: index the workspace, rank candidates for a
  * job with reasons, add one to the pipeline, rank jobs for a candidate, and AI
- * search from the candidates list.
+ * search from the candidates list. Module 2: draft a job description into the
+ * job form, and summarise a candidate.
  */
 const DEMO_EMAIL = process.env.SEED_DEMO_EMAIL ?? 'admin@acme-demo.test';
 const DEMO_PASSWORD = process.env.SEED_WORKSPACE_PASSWORD ?? 'Passw0rd!23';
@@ -70,4 +71,32 @@ test('AI search finds candidates from a description', async ({ page }) => {
   await page.getByLabel('Describe the candidate').fill('software engineer');
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByTestId('semantic-results').getByRole('listitem').first()).toBeVisible({ timeout: 45_000 });
+});
+
+test('drafts a job description into the new-job form', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/jobs/new');
+  await page.locator('#job-title').fill('Payroll Accountant');
+  await page.getByRole('button', { name: 'Write with AI' }).click();
+  await page.getByLabel('Must-have skills').fill('Tally, GST');
+  await page.getByRole('button', { name: /Write draft/ }).click();
+  const draft = page.getByTestId('jd-draft');
+  await expect(draft).toContainText('We are hiring a Payroll Accountant', { timeout: 30_000 });
+  await expect(draft.getByTestId('ai-provenance')).toContainText('Offline');
+  await page.getByRole('button', { name: 'Use this draft' }).click();
+  await expect(page.locator('#job-description')).toHaveValue(/We are hiring a Payroll Accountant/);
+  await expect(page.locator('#job-requirements')).toHaveValue(/Hands-on experience with Tally/);
+  await expect(page.locator('#job-responsibilities')).toHaveValue(/^- /);
+});
+
+test('summarises a candidate on the profile', async ({ page }) => {
+  await signIn(page);
+  const candidateId = await firstId(page, '/candidates?pageSize=1');
+  await page.goto(`/candidates/${candidateId}`);
+  const card = page.getByTestId('candidate-ai-summary');
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.getByRole('button', { name: /Summarise|Regenerate/ }).click();
+  await expect(card.getByTestId('ai-summary-headline')).not.toBeEmpty({ timeout: 30_000 });
+  await expect(card.getByRole('button', { name: /Regenerate/ })).toBeVisible();
+  await expect(card.getByTestId('ai-provenance')).toContainText('Offline');
 });

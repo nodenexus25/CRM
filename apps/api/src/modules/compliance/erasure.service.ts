@@ -107,6 +107,7 @@ export class ErasureService {
       count('listMemberships', await tx.candidateListMember.deleteMany({ where: byCandidate }));
       count('embeddings', await tx.candidateEmbedding.deleteMany({ where: { entityId: candidateId } }));
       count('matchRuns', await tx.matchRun.deleteMany({ where: entity }));
+      count('aiSummaries', await tx.aiSummary.deleteMany({ where: entity }));
       // A job's stored rankings name the candidate; drop them from those lists.
       const scrubbedRuns = await tx.$executeRaw`
         UPDATE "match_runs"

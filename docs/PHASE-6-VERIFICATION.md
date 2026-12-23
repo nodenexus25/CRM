@@ -109,3 +109,43 @@ Found at the gate: the Phase 2 parser's `anthropic` path could not work. It defa
 - Local embeddings know vocabulary, not meaning: "frontend" and "UI engineer" only meet through shared words or skills. With `EMBEDDING_PROVIDER=openai` they match on meaning.
 - Skill edits that do not touch the candidate row reach the index on the next profile edit or résumé parse, not within the sweep's two minutes.
 - Switching embedding models re-embeds every record (the sweep sees the model change), 200 per workspace every two minutes. Run "Index everything now" after a switch.
+
+---
+
+## Module 2 — AI writing: job descriptions and candidate summaries (2026-12-23)
+
+### What shipped
+
+- **Job-description drafts** (`POST /ai/job-description`, `ai:use` + `job:create`, 5 credits with a model):
+  - a brief: title, seniority, job type, work arrangement, location, experience range, must-have and nice-to-have skills, company name (optional, so a client can stay confidential), notes and tone (professional, friendly, concise). With `jobId`, the job's own type, location, experience and skills fill whatever the brief leaves out;
+  - with a model, structured output (`JD_JSON_SCHEMA`) is checked with zod and tidied: markdown, list markers and duplicates are removed, and empty lists are rejected. The system prompt allows only facts from the brief, so no invented pay, benefits or company facts, and bars any preference about age, gender, nationality, religion, caste, marital status, disability or appearance. Notes and "about the company" go in `<document>` blocks;
+  - offline, or when the model fails, `templateJd` writes a complete plain draft that also says nothing the brief does not (benefits stay empty);
+  - the answer carries the three job-form fields as text (`jdFields`) and advisory **inclusive-language warnings** (rockstar, ninja, young, native speaker, he/she, gendered titles, gender, age and marital preferences);
+  - nothing is saved: the draft goes into the form, and the job is saved as usual.
+- **Candidate summaries** (`GET/POST /candidates/:id/ai-summary`, `ai:use` + `candidate:read_all`, 2 credits with a model):
+  - written from the same contact-free profile text matching embeds (no name, email, phone or links), with role dates and certifications added;
+  - headline, short summary, strengths and "to confirm" items. The prompt describes the work and never the person. Offline, `heuristicSummary` reports facts only: top skills by years, the longest tenure, degree and certifications, plus gaps of six months or more, two or more roles under a year, undated roles and a missing résumé;
+  - one stored summary per candidate in `ai_summaries` (migration `20261229110000_phase6_ai_writing`, RLS). `contentHash` is of the source text, so the profile shows **"changed since"** once it is edited. Reading is free; Regenerate replaces it;
+  - erasure deletes it.
+- **Web**:
+  - **Write with AI** in the job form's Description card (create and edit). It opens a brief dialog, then shows the preview with provenance and warnings; "Use this draft" fills the three fields;
+  - an **AI summary** card on the candidate overview with Summarise / Regenerate, the stale notice, provenance and the credit cost when a model is connected;
+  - both are hidden when AI is off or the user lacks the permissions.
+- **Also in this module**: erasure now also deletes a candidate's match runs and removes them from job rankings. This went into the Module 1 commit; the summary deletion is here.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Unit `ai-writing.spec.ts`: offline JD (company and "we" forms, seniority, location, experience, skills, no invented benefits), concise tone, form fields, untrusted blocks (closing tag stripped) and system-prompt rules, model answer tidied and malformed answers rejected, inclusive-language warnings, brief validation; offline summary (facts, gap), thin profile, short tenures and undated roles, no contact details in the prompt, stale hash, model answer check | ✅ 12/12 |
+| `pnpm --filter @talentflow/api test` | ✅ 240/240 |
+| `tsc` api (src + tests) and web; eslint on touched files | ✅ |
+| `pnpm --filter @talentflow/web build` | ✅ |
+| `test/ai-writing.e2e-spec.ts`: offline JD for free with gaps filled from the job and a warning; fake model → `mode: ai`, 5 credits recorded, notes inside a tagged block; a model answering badly → template with `model_failed`, no credits; summary written, stored, re-read, stale after an edit, rewritten in place; no name or email sent to the model (2 credits); other workspace 404, viewer 403, erasure deletes it, AI off → 403 | ⏳ written, not yet run (Docker not running) |
+| Playwright `e2e/ai.spec.ts` (Write with AI fills the job form; Summarise on a candidate) | ⏳ written, not yet run |
+
+### Known limitations
+
+- The template draft is serviceable but plain; the value is in the model path.
+- The inclusive-language check is a short English word list, so it gives advice and does not catch everything.
+- A user with only `candidate:read_own` does not see summaries, as with matching. Summaries need workspace-wide read, so a summary never reflects a record the user could not open.

@@ -69,6 +69,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { MatchPanel } from '@/components/matching/match-panel';
+import { CandidateSummaryCard } from '@/components/ai/candidate-summary-card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api-client';
@@ -1742,11 +1743,13 @@ function HotlistsCard({ candidate }: { candidate: CandidateDetail }) {
 // ---------------------------------------------------------------------------
 
 function OverviewTab({ candidate, canEdit, canViewPii }: { candidate: CandidateDetail; canEdit: boolean; canViewPii: boolean }) {
-  const { tenant } = useSession();
+  const { tenant, has } = useSession();
+  const canSummarise = has('ai:use') && has('candidate:read_all');
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="space-y-4 lg:col-span-2">
         <ProfileCard candidate={candidate} timezone={tenant?.timezone} />
+        {canSummarise ? <CandidateSummaryCard candidateId={candidate.id} /> : null}
       </div>
 
       {canViewPii ? (

@@ -26,6 +26,7 @@ import {
 } from '@talentflow/types';
 import { cn } from '@talentflow/ui';
 
+import { JobDescriptionWriter, type JobBrief } from '@/components/ai/job-description-writer';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -249,6 +250,26 @@ export function JobForm({ mode = 'create', job, onSuccess, onCancel }: JobFormPr
     );
   }
 
+  function currentBrief(): JobBrief {
+    const values = form.getValues();
+    const location = [values.locationCity, values.locationState, values.locationCountry].map((part) => part.trim()).filter(Boolean).join(', ');
+    return {
+      title: values.title.trim(),
+      jobId: mode === 'edit' ? job?.id : undefined,
+      jobType: values.jobType,
+      remoteType: values.remoteType,
+      location: location || undefined,
+      minExperienceYears: toInt(values.minExperienceYears) ?? undefined,
+      maxExperienceYears: toInt(values.maxExperienceYears) ?? undefined,
+    };
+  }
+
+  function applyDraft(fields: { description: string; requirements: string; responsibilities: string }) {
+    for (const name of ['description', 'requirements', 'responsibilities'] as const) {
+      form.setValue(name, fields[name], { shouldDirty: true, shouldValidate: true });
+    }
+  }
+
   function handleCancel() {
     if (onCancel) onCancel();
     else router.push('/jobs');
@@ -450,8 +471,9 @@ export function JobForm({ mode = 'create', job, onSuccess, onCancel }: JobFormPr
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
             <CardTitle>Description</CardTitle>
+            <JobDescriptionWriter getBrief={currentBrief} onApply={applyDraft} />
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">

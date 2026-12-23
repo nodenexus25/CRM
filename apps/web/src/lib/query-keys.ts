@@ -70,6 +70,7 @@ export const queryKeys = {
     all: ['ai'] as const,
     status: ['ai', 'status'] as const,
     requests: (feature: string) => ['ai', 'requests', feature] as const,
+    candidateSummary: (id: string) => ['ai', 'candidate-summary', id] as const,
   },
 
   matching: {

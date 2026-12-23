@@ -111,6 +111,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'AiRequest',
   // Matching (Phase 6 / Module 1)
   'MatchRun',
+  // AI writing (Phase 6 / Module 2)
+  'AiSummary',
   // Account security & compliance (Phase 5 / Module 4)
   'UserTwoFactor',
   'TrustedDevice',

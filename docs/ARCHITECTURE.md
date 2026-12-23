@@ -476,6 +476,7 @@ No secret is ever committed; `docker-compose.yml` uses local-only throwaway cred
 |---|---|---|
 | AI providers | `LlmProvider` (Anthropic SDK, OpenAI) + `EmbeddingProvider` (OpenAI, local hashing) behind `AiService` (credits, `ai_requests` log, offline heuristics) — **shipped** | ✅ 6 |
 | AI matching | `MatchingService` + `EmbeddingsService` over `pgvector` `candidate_embeddings` (HNSW), explainable `scoreMatch` — **shipped** | ✅ 6 |
+| AI writing | `AiWritingService`: job-description drafts (`templateJd` offline) and stored candidate summaries (`ai_summaries`, stale by source hash) — **shipped** | ✅ 6 |
 | Resume parsing | `ResumeParser` (LLM impl + regex fallback) — **shipped** | ✅ 2 |
 | Payments | `PaymentProvider` (Stripe, Razorpay) | 5 |
 | Search | `SearchAdapter` — Postgres adapter **shipped**, OpenSearch later | ✅ 2 / 6 |
