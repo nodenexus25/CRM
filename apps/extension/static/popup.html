@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>TalentFlow Sourcing</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <strong>TalentFlow</strong>
+      <button type="button" id="open-settings" class="link" hidden>Settings</button>
+    </header>
+
+    <section id="view-settings" hidden>
+      <h1>Connect to TalentFlow</h1>
+      <p class="muted">Create a personal API key in TalentFlow under Settings → API &amp; webhooks, with the scopes “Read candidates”, “Create and update candidates”, “Read jobs” and “Add candidates to jobs”.</p>
+      <form id="settings-form">
+        <label for="api-url">API address</label>
+        <input id="api-url" type="url" required placeholder="https://api.talentflow.app" autocomplete="off" />
+        <label for="api-key">API key</label>
+        <input id="api-key" type="password" required placeholder="tf_live_…" autocomplete="off" spellcheck="false" />
+        <button type="submit" id="save-settings">Connect</button>
+      </form>
+      <p id="settings-status" class="status" role="status"></p>
+      <button type="button" id="disconnect" class="link danger" hidden>Forget this key</button>
+    </section>
+
+    <section id="view-capture" hidden>
+      <p id="who" class="muted"></p>
+      <button type="button" id="capture">Read this page</button>
+      <p id="capture-status" class="status" role="status"></p>
+
+      <form id="profile-form" hidden>
+        <p id="via" class="muted"></p>
+        <div class="grid">
+          <div><label for="f-firstName">First name</label><input id="f-firstName" required maxlength="80" /></div>
+          <div><label for="f-lastName">Last name</label><input id="f-lastName" maxlength="80" /></div>
+        </div>
+        <label for="f-currentTitle">Title</label><input id="f-currentTitle" maxlength="150" />
+        <label for="f-currentCompany">Company</label><input id="f-currentCompany" maxlength="150" />
+        <div class="grid">
+          <div><label for="f-locationCity">City</label><input id="f-locationCity" maxlength="120" /></div>
+          <div><label for="f-locationCountry">Country</label><input id="f-locationCountry" maxlength="120" /></div>
+        </div>
+        <label for="f-email">Email</label><input id="f-email" type="email" maxlength="254" />
+        <label for="f-phone">Phone</label><input id="f-phone" maxlength="40" />
+        <label for="f-linkedinUrl">LinkedIn</label><input id="f-linkedinUrl" type="url" maxlength="300" />
+
+        <div id="duplicates" hidden>
+          <p class="warning">Possible duplicates already in TalentFlow:</p>
+          <ul id="duplicate-list"></ul>
+          <label class="inline"><input type="checkbox" id="allow-duplicate" /> Save as a new candidate anyway</label>
+        </div>
+
+        <button type="submit" id="save-candidate">Save candidate</button>
+      </form>
+
+      <div id="saved" hidden>
+        <p class="success" id="saved-text"></p>
+        <a id="open-candidate" href="#" target="_blank" rel="noreferrer">Open in TalentFlow</a>
+        <label for="job-search">Add to a job</label>
+        <input id="job-search" type="search" placeholder="Search open jobs" maxlength="100" />
+        <ul id="job-list"></ul>
+      </div>
+    </section>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

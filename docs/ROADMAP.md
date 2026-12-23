@@ -145,7 +145,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Module 7: marketing site (`apps/marketing`): live pricing, comparison pages, demo form, blog/changelog, legal templates, SEO
 - [x] Module 8: support and launch: help centre, report a problem, branded emails, launch checklist
 
-## Phase 6 — AI & Integrations
+## Phase 6 — AI & Integrations ✅
 - [x] AI foundation: `LlmProvider` (Claude via the Anthropic SDK, OpenAI), embeddings, credits, request log, offline heuristics, Settings → AI
 - [x] AI candidate→job matching with scores (pgvector embeddings)
 - [x] AI job description generator
@@ -155,6 +155,6 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Google / Microsoft calendar sync
 - [x] Job board publishing (LinkedIn, Indeed, Naukri, Dice)
 - [x] Public careers page per tenant
-- [ ] LinkedIn sourcing Chrome extension
+- [x] LinkedIn sourcing Chrome extension
 - [x] Public REST API + webhooks
 - [x] Candidate portal & client portal

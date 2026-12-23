@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "TalentFlow Sourcing",
+  "version": "0.1.0",
+  "description": "Save the profile you are looking at to TalentFlow as a candidate, check for duplicates and add them to a job.",
+  "minimum_chrome_version": "114",
+  "action": {
+    "default_title": "Save to TalentFlow",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
+  }
+}

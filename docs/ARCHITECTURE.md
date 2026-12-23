@@ -111,6 +111,7 @@ talentflow/
 │   │   │       ├── search/              # grouped global search (SearchAdapter)
 │   │   │       └── health/
 │   │   └── test/
+│   ├── extension/              # Chrome MV3 sourcing extension over the public API (Phase 6 / Module 7)
 │   ├── marketing/              # talentflow.app: Next.js static export (Phase 5 / Module 7)
 │   │   ├── content/             # MDX: blog, changelog, legal templates; plans.snapshot.json
 │   │   ├── src/app/             # home, features, pricing, compare, switch, demo, blog, legal, sitemap
@@ -485,5 +486,6 @@ No secret is ever committed; `docker-compose.yml` uses local-only throwaway cred
 | Search | `SearchAdapter` — Postgres adapter **shipped**, OpenSearch later | ✅ 2 / 6 |
 | Job boards | `JobBoardPublisher` (LinkedIn, Indeed, Naukri, Dice) | 6 |
 | Email sync | `MailboxProvider` (`GoogleMailboxProvider` via Gmail API, `MicrosoftMailboxProvider` via Graph, `FakeMailboxProvider` outside production): per-user OAuth (`mailbox_connections`, sealed tokens), `mailbox-sync` queue sweep every 5 min linking candidate mail to timelines, outbound send through the user's mailbox from `EmailService` — **shipped** | ✅ 3 / 6 |
+| Sourcing extension | `apps/extension` (Chrome MV3, esbuild): `capturePageSnapshot` (injected on click) → `parseProfile` (LinkedIn top card, schema.org Person, page text) → `/open/candidates/duplicates`, `/open/candidates`, `/open/jobs`, `/open/applications` with a personal API key — **shipped** | ✅ 6 |
 | Portals | Magic-link portals (`PortalAccessService` → `portal_access_tokens`, SHA-256 only): `/public/portal/candidate/*` (applications in plain states, interviews, details, résumé, withdraw) and `/public/portal/client/*` (`clientPortal` plans: submissions, submission PDF, `client_feedback`); web `/portal` and `/careers/<slug>/portal` — **shipped** | ✅ 6 |
 | Calendar sync | same `MailboxProvider` (Google Calendar, Outlook Calendar): `CalendarSyncNotifier` on interview create / update / cancel → `mailbox-sync` queue → one event per interviewer connection (`calendar_event_links`) — **shipped** | ✅ 6 |

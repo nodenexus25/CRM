@@ -359,3 +359,18 @@ shows without rebuilding the site. Content (blog, changelog, legal) changes need
 **Locally:** `pnpm --filter @talentflow/marketing dev` (port 3001), or build and
 `node apps/marketing/scripts/serve-out.mjs` to see the export exactly as Caddy serves it.
 
+
+## 10. Sourcing extension (Chrome)
+
+The extension (`apps/extension`, Phase 6 / Module 7) is not deployed with the stack: it is
+a client that each recruiter installs, pointed at the API's public address.
+
+- Build: `NODE_ENV=production pnpm --filter @talentflow/extension build`, then zip the
+  contents of `apps/extension/dist` for the Chrome Web Store (or distribute it to managed
+  browsers with an enterprise policy). The manifest version follows `apps/extension/package.json`.
+- The API needs nothing extra: requests come from the extension with a host permission, so CORS
+  allow-lists do not apply. Keys need a plan with API calls (Growth and up), and every call counts
+  towards `apiCallsPerMonth` and the per-key rate limit.
+- Store listing: the extension asks for `activeTab`, `scripting`, `storage` and one host
+  permission chosen by the user; declare in the privacy section that it reads the active page only on
+  click and sends it only to the user's own TalentFlow API.

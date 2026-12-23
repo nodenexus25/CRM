@@ -1,0 +1,26 @@
+{
+  "name": "@talentflow/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TalentFlow sourcing extension for Chrome (Manifest V3).",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src",
+    "test": "jest",
+    "clean": "rimraf dist .turbo"
+  },
+  "devDependencies": {
+    "@talentflow/config": "workspace:*",
+    "@talentflow/types": "workspace:*",
+    "@types/jest": "^29.5.14",
+    "@types/node": "^22.10.7",
+    "esbuild": "^0.27.0",
+    "eslint": "^9.18.0",
+    "jest": "^29.7.0",
+    "rimraf": "^6.0.1",
+    "ts-jest": "^29.2.5",
+    "typescript": "^5.7.3"
+  }
+}

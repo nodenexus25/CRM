@@ -381,3 +381,68 @@ Found at the gate: the Phase 2 parser's `anthropic` path could not work. It defa
 - Clients see every submission to their company's jobs; there is no per-contact restriction to the jobs they manage.
 - The candidate portal has no messaging; candidates reply to recruiter email as before.
 - Portal pages are in English only.
+
+---
+
+## Module 7 — Sourcing extension (2026-12-23)
+
+### What shipped
+
+- **`apps/extension`** (`@talentflow/extension`, Chrome Manifest V3, built with esbuild into `dist/`, which is loadable unpacked or zipped for the Web Store):
+  - **Connect**:
+    - the user enters the API address and a personal API key (`tf_live_…`) and Chrome is asked for that one origin;
+    - the address must be https (http only for localhost), with no credentials in the URL, and is normalised to `/api/v1`;
+    - the key is checked with `GET /open/me` and kept in `chrome.storage.local` (not synced); "Forget this key" removes it.
+  - **Read this page** (on click only, `activeTab` + `scripting`): `capturePageSnapshot` is injected into the tab. It is self-contained (checked in the bundle) and read-only, and collects title, meta, JSON-LD, the LinkedIn top card, `mailto:` / `tel:` links, profile links and the start of the visible text.
+  - `parseProfile` turns the snapshot into candidate fields, from the LinkedIn top card (or the title), schema.org `Person` (also inside `@graph`), or plain text. It:
+    - splits name, headline (" at " / "@") and location;
+    - strips credentials, pronouns and emoji from names;
+    - makes LinkedIn and GitHub URLs canonical;
+    - skips role, no-reply and placeholder emails.
+  - **Review**: an editable form.
+  - **Duplicate check** (on read and again before save): matches are shown with a link to the record, and saving anyway needs an explicit tick.
+  - **Save**: `POST /open/candidates` with source LinkedIn or Other and source detail `Browser extension: <host>`. Then **add to a job**: the open jobs search (`GET /open/jobs?status=OPEN&q=`) and `POST /open/applications`.
+  - **Hardening**: page and API text only through `textContent` and input values; CSP `script-src 'self'; object-src 'none'`; requests with `credentials: 'omit'` and `redirect: 'error'`.
+- **API**:
+  - `POST /open/candidates/duplicates` (scope `candidates:read`): exact email, phone and LinkedIn plus fuzzy name and company, through the existing duplicate check. It returns at most ten matches with id, name, company, match type and score, never contact details. It is in the OpenAPI document.
+  - `GET /open/me` also returns `appUrl`, for links to records.
+- **Docs**: `apps/extension/README.md` (use, build, load, security); DEPLOYMENT.md §10 (publishing, plan requirement, store privacy notes); SECURITY.md §10; ARCHITECTURE.md (tree and table); ROADMAP ticked.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `pnpm --filter @talentflow/extension test`:<br>• parsing: LinkedIn top card with canonical URL; LinkedIn title fallback; JSON-LD Person in `@graph` with employer, address, email, phone, sameAs and website; plain page email skipping no-reply and role addresses; name, headline, location and link cleaning<br>• client: URL rules (https, localhost, credentials, `/open` suffix), key format, bearer header without cookies or redirects, envelope unwrapping, payload with only filled fields and the duplicate override, duplicates and jobs requests, readable 401 / 409 / offline errors | ✅ 11/11 |
+| Extension `tsc`, eslint, `build` (`dist/`: manifest, popup.html, popup.css, popup.js); injected function has no bundler helpers | ✅ |
+| `open-api.spec.ts` (every route documented, including the duplicates route) | ✅ 34/34 |
+| `test/open-api.e2e-spec.ts` additions:<br>• `/me` includes `appUrl`<br>• duplicates: same-workspace email match only, no email or phone in the answer, no match → `[]`, key without `candidates:read` → 403 | ⏳ written, not yet run (Docker not running) |
+
+### Known limitations
+
+- Chrome (and Chromium-based browsers) only. No Firefox build yet.
+- LinkedIn's markup changes often. The top-card selectors fall back to the page title, and the recruiter reviews every field before saving. Experience history, education and skills are not captured, and no résumé is attached.
+- One key per browser profile. There is no sign-in with a TalentFlow session (by design: API keys are scoped, expiring and revocable).
+- No icons are shipped (Chrome shows its default). A store listing needs 16/48/128 px icons and screenshots.
+
+---
+
+## Phase 6 close-out (2026-12-23)
+
+All eight modules (0–7) are delivered on `phase-6`, one commit each, and every ROADMAP item for the phase is ticked.
+
+| Gate | Result |
+|---|---|
+| `pnpm typecheck` | ✅ 8/8 tasks (now including `@talentflow/extension`) |
+| `pnpm lint` | ✅ 0 errors (warnings: types 4, api 551, web 2) |
+| `pnpm test` | ✅ api 310/310 (39 suites), extension 11/11, help 7/7 |
+| Builds | ✅ api (`nest build`), web (`next build`), extension (`dist/`) |
+
+- **Not yet run:** every database-backed suite written in this phase, because Docker Desktop was not running on this machine and starting it would bring up other projects' containers. That covers the API e2e specs `ai`, `matching`, `ai-writing`, `careers`, `open-api`, `integrations` and `portal`, the Playwright specs, and applying migrations `20261229…` to a database. Run `pnpm infra:up && pnpm db:deploy && pnpm db:rls && pnpm test:e2e` before tagging `v0.6.0`. While writing Module 6, six assertions in the earlier Phase 6 specs were found to expect 400 for validation failures where the API answers 422, and were corrected. Expect a few more such fixes on the first run.
+- **`[ext]`:** these need a live account or partner approval:
+  - LLM and embedding provider keys;
+  - Naukri and Dice API contracts;
+  - Google OAuth app verification for the Gmail scopes;
+  - a Microsoft Entra app registration;
+  - a Chrome Web Store listing (icons, screenshots, privacy form).
+
+  They are code plus runbook (DEPLOYMENT.md, `.env.example`).

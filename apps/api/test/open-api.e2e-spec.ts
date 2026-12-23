@@ -99,7 +99,7 @@ describe('Public API and webhooks (e2e)', () => {
 
     const me = await anonymous().get('/open/me', bearer(secret));
     expect(me.status).toBe(200);
-    expect(me.body.data).toMatchObject({ id: alpha.recruiter.id, workspace: { id: alpha.tenant.id }, scopes: ['candidates:read'] });
+    expect(me.body.data).toMatchObject({ id: alpha.recruiter.id, workspace: { id: alpha.tenant.id }, scopes: ['candidates:read'], appUrl: expect.stringMatching(/^https?:\/\//) });
     expect(me.headers['x-ratelimit-limit']).toBeDefined();
 
     const list = await anonymous().get('/open/candidates', { headers: { 'X-Api-Key': secret } });
@@ -278,5 +278,22 @@ describe('Public API and webhooks (e2e)', () => {
     const admin = await signedIn(alpha.admin.email);
     expect((await admin.post('/webhooks', { body: { url: 'ftp://example.com/x', events: ['candidate.created'] } })).status).toBe(422);
     expect((await admin.post('/webhooks', { body: { url: 'https://user:pw@example.com/x', events: ['candidate.created'] } })).status).toBe(422);
+  });
+
+  it('checks duplicates for the extension without returning contact details', async () => {
+    const recruiter = await signedIn(alpha.recruiter.email);
+    const { secret } = await createKey(recruiter, ['candidates:read']);
+    await createCandidate(alpha.tenant.id, { firstName: 'Dana', lastName: 'Dupe', email: 'dana@example.test', emailNormalized: 'dana@example.test', phone: '+44 20 7946 0001' });
+    await createCandidate(beta.tenant.id, { firstName: 'Dana', lastName: 'Dupe', email: 'dana@example.test', emailNormalized: 'dana@example.test' });
+
+    const found = await anonymous().post('/open/candidates/duplicates', { ...bearer(secret), body: { email: 'DANA@example.test', firstName: 'Dana', lastName: 'Dupe' } });
+    expect(found.status).toBe(200);
+    expect(found.body.data).toHaveLength(1);
+    expect(found.body.data[0]).toMatchObject({ name: 'Dana Dupe', matchType: 'EMAIL', score: 1 });
+    expect(JSON.stringify(found.body.data)).not.toMatch(/dana@example|7946/);
+
+    expect((await anonymous().post('/open/candidates/duplicates', { ...bearer(secret), body: { email: 'nobody@example.test' } })).body.data).toEqual([]);
+    const { secret: jobsOnly } = await createKey(recruiter, ['jobs:read'], 'Jobs only');
+    expect((await anonymous().post('/open/candidates/duplicates', { ...bearer(jobsOnly), body: { email: 'dana@example.test' } })).status).toBe(403);
   });
 });

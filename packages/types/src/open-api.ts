@@ -265,6 +265,26 @@ const OPEN_CANDIDATE_FIELDS = {
   tags: true,
 } as const;
 
+/** Duplicate check before saving (the browser extension): exact email / phone / LinkedIn, fuzzy name + company. */
+export const openDuplicateCheckSchema = z.object({
+  email: z.string().trim().email().max(254).nullable().optional(),
+  phone: z.string().trim().max(40).nullable().optional(),
+  linkedinUrl: z.string().trim().url().max(500).nullable().optional(),
+  firstName: z.string().trim().max(80).optional(),
+  lastName: z.string().trim().max(80).optional(),
+  currentCompany: z.string().trim().max(160).optional(),
+});
+export type OpenDuplicateCheckRequest = z.infer<typeof openDuplicateCheckSchema>;
+
+/** A likely duplicate: enough to recognise the person, never their contact details. */
+export interface OpenDuplicateMatch {
+  id: string;
+  name: string;
+  currentCompany: string | null;
+  matchType: 'EMAIL' | 'PHONE' | 'LINKEDIN' | 'FUZZY';
+  score: number;
+}
+
 export const openCreateCandidateSchema = createCandidateSchema.pick({ ...OPEN_CANDIDATE_FIELDS, source: true, allowDuplicate: true });
 export type OpenCreateCandidateRequest = z.infer<typeof openCreateCandidateSchema>;
 
@@ -384,4 +404,6 @@ export interface OpenUser {
   email: string;
   workspace: { id: string };
   scopes: ApiScope[];
+  /** The web app, for links to records (`<appUrl>/candidates/<id>`). */
+  appUrl: string;
 }

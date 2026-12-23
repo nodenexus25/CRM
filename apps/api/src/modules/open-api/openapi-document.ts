@@ -49,6 +49,7 @@ const schemas: Record<string, Schema> = {
     email: str({ format: 'email' }),
     workspace: obj({ id: str() }),
     scopes: { type: 'array', items: str({ enum: [...API_SCOPES] }) },
+    appUrl: str({ format: 'uri', description: 'The web app, for links to records' }),
   }),
   Candidate: obj({
     id: str(),
@@ -232,6 +233,17 @@ export function buildOpenApiDocument(serverUrl: string): Schema {
         post: op('candidates:write', 'Create a candidate', {
           requestBody: body(ref('CandidateInput')),
           responses: { '201': ok(ref('CandidateDetail'), 'Created'), '409': { description: 'A candidate with the same email, phone or LinkedIn URL exists.' } },
+        }),
+      },
+      '/candidates/duplicates': {
+        post: op('candidates:read', 'Check for likely duplicates before creating a candidate', {
+          requestBody: body(obj({ email: nstr(), phone: nstr(), linkedinUrl: nstr(), firstName: str(), lastName: str(), currentCompany: str() }, [])),
+          responses: {
+            '200': ok({
+              type: 'array',
+              items: obj({ id: str(), name: str(), currentCompany: nstr(), matchType: str({ enum: ['EMAIL', 'PHONE', 'LINKEDIN', 'FUZZY'] }), score: { type: 'number' } }, ['id', 'name', 'matchType', 'score']),
+            }),
+          },
         }),
       },
       '/candidates/{id}': {

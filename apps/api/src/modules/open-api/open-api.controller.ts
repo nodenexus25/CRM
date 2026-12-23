@@ -1,6 +1,11 @@
 import { Controller, Get, HttpCode, Patch, Post, UseGuards } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  duplicateCheckSchema,
+  openDuplicateCheckSchema,
+  type OpenDuplicateCheckRequest,
+  type OpenDuplicateMatch,
   applicationQuerySchema,
   candidateQuerySchema,
   clientQuerySchema,
@@ -36,6 +41,7 @@ import {
 import { z } from 'zod';
 
 import type { AuthenticatedUser } from '@/common/auth/principal';
+import type { AppConfig } from '@/config/configuration';
 import { ApiKeyRoute } from '@/common/decorators/api-key.decorator';
 import { Audit } from '@/common/decorators/audit.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
@@ -75,7 +81,12 @@ export class OpenApiController {
     private readonly jobs: JobsService,
     private readonly applications: ApplicationsService,
     private readonly clients: ClientsService,
-  ) {}
+    config: ConfigService<AppConfig, true>,
+  ) {
+    this.appUrl = config.get('appUrl', { infer: true });
+  }
+
+  private readonly appUrl: string;
 
   @Get('me')
   @ApiOperation({ summary: 'The user and workspace this API key acts for' })
@@ -86,6 +97,7 @@ export class OpenApiController {
       email: user.email,
       workspace: { id: user.tenantId },
       scopes: (user.apiKey?.scopes ?? []) as ApiScope[],
+      appUrl: this.appUrl,
     };
   }
 
@@ -98,6 +110,24 @@ export class OpenApiController {
       candidateQuerySchema.parse({ page: query.page, pageSize: query.pageSize, q: query.q, status: query.status, jobId: query.jobId }),
     );
     return { data: page.items.map(openCandidate), meta: page.meta };
+  }
+
+  @Post('candidates/duplicates')
+  @HttpCode(200)
+  @RequireAnyPermission('candidate:read_all', 'candidate:read_own')
+  @ApiOperation({ summary: 'Likely duplicates for a person about to be saved (no contact details returned)' })
+  async duplicates(@ZodBody(openDuplicateCheckSchema) body: OpenDuplicateCheckRequest): Promise<OpenDuplicateMatch[]> {
+    const result = await this.candidates.duplicates(duplicateCheckSchema.parse(body));
+    const seen = new Set<string>();
+    const matches: OpenDuplicateMatch[] = [];
+    for (const group of result.groups) {
+      for (const candidate of group.candidates) {
+        if (seen.has(candidate.id)) continue;
+        seen.add(candidate.id);
+        matches.push({ id: candidate.id, name: candidate.fullName, currentCompany: candidate.currentCompany, matchType: group.matchType, score: group.score });
+      }
+    }
+    return matches.slice(0, 10);
   }
 
   @Get('candidates/:id')
