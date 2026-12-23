@@ -47,7 +47,7 @@ export const LIMITS: Record<LimitKey, LimitDefinition> = {
   candidates: { label: 'Candidates', unit: 'candidates', window: 'level', description: 'Candidate profiles stored.' },
   storageGb: { label: 'Storage', unit: 'GB', window: 'level', description: 'Résumés, documents and exports, recomputed nightly.' },
   aiParsesPerMonth: { label: 'AI résumé parses', unit: 'parses / month', window: 'month', description: 'Résumés parsed with the AI parser.' },
-  aiCreditsPerMonth: { label: 'AI credits', unit: 'credits / month', window: 'month', description: 'Matching and JD generation.', phase: 6 },
+  aiCreditsPerMonth: { label: 'AI credits', unit: 'credits / month', window: 'month', description: 'Matching, summaries, JD generation and semantic search.' },
   emailsPerDay: { label: 'Emails', unit: 'emails / day', window: 'day', description: 'Emails sent from the app.' },
   scheduledReports: { label: 'Scheduled reports', unit: 'schedules', window: 'level', description: 'Active report schedules.' },
   customDashboards: { label: 'Custom dashboards', unit: 'dashboards', window: 'level', description: 'Dashboards built by the workspace.' },

@@ -107,6 +107,8 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'SupportTicket',
   // Support threads (Phase 5 / Module 8)
   'SupportTicketMessage',
+  // AI (Phase 6 / Module 0)
+  'AiRequest',
   // Account security & compliance (Phase 5 / Module 4)
   'UserTwoFactor',
   'TrustedDevice',

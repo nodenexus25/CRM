@@ -55,6 +55,8 @@ DECLARE
     -- Phase 5: account security & compliance
     'user_two_factors', 'trusted_devices', 'tenant_security_policies', 'data_export_jobs',
     'erasure_records', 'tenant_deletion_requests',
+    -- Phase 6: AI & integrations
+    'ai_requests',
     'audit_logs', 'candidate_embeddings'
   ];
   policy_predicate text := '"tenantId" IS NOT NULL AND "tenantId" = current_setting(''app.tenant_id'', true)';

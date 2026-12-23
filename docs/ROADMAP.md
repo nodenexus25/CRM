@@ -146,6 +146,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 - [x] Module 8: support and launch: help centre, report a problem, branded emails, launch checklist
 
 ## Phase 6 — AI & Integrations
+- [x] AI foundation: `LlmProvider` (Claude via the Anthropic SDK, OpenAI), embeddings, credits, request log, offline heuristics, Settings → AI
 - [ ] AI candidate→job matching with scores (pgvector embeddings)
 - [ ] AI job description generator
 - [ ] AI candidate summary

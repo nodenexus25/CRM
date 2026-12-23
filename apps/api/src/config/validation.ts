@@ -146,8 +146,14 @@ export const envSchema = z
 
     LLM_PROVIDER: z.enum(['openai', 'anthropic', 'regex', 'none']).default('regex'),
     LLM_API_KEY: z.string().trim().optional(),
-    LLM_MODEL: z.string().trim().default('gpt-4o-mini'),
-    LLM_BASE_URL: z.string().trim().default('https://api.openai.com/v1'),
+    // Defaults depend on the provider (see `configuration.ts`).
+    LLM_MODEL: z.string().trim().optional(),
+    LLM_BASE_URL: z.string().trim().optional(),
+    LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(60_000),
+    EMBEDDING_PROVIDER: z.enum(['openai', 'local']).default('local'),
+    EMBEDDING_API_KEY: z.string().trim().optional(),
+    EMBEDDING_MODEL: z.string().trim().optional(),
+    EMBEDDING_BASE_URL: z.string().trim().optional(),
 
     SEED_DEMO_EMAIL: z.string().trim().default('admin@acme-demo.test'),
     SEED_DEMO_PASSWORD: z.string().trim().default('Passw0rd!23'),

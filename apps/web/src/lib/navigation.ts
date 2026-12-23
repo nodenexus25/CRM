@@ -17,6 +17,7 @@ import {
   Settings2,
   ServerCrash,
   ShieldCheck,
+  Sparkles,
   Target,
   Trophy,
   Upload,
@@ -199,6 +200,13 @@ export const NAV_SECTIONS: readonly NavSection[] = [
         icon: LockKeyhole,
         permissions: ['tenant:manage_settings'],
         phase: 5,
+      },
+      {
+        label: 'AI',
+        href: '/settings/ai',
+        icon: Sparkles,
+        permissions: ['tenant:read'],
+        phase: 6,
       },
       {
         label: 'Data & privacy',

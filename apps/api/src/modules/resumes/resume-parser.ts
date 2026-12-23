@@ -4,6 +4,9 @@ import {
   type ResumeParserChoice,
 } from '@talentflow/types';
 
+import { createLlmProvider, parseJsonAnswer, type LlmProvider } from '@/modules/ai/llm-provider';
+import { UNTRUSTED_DATA_RULE, untrustedBlock } from '@/modules/ai/prompt-safety';
+
 import { matchSkill, SKILL_DICTIONARY } from './skill-dictionary';
 
 /**
@@ -36,6 +39,7 @@ export interface AiConfig {
   apiKey?: string;
   model: string;
   baseUrl: string;
+  timeoutMs?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -146,23 +150,29 @@ const JSON_SHAPE = `{
 /**
  * LLM-backed parser. It asks for strict JSON, validates it against the shared
  * schema and retries once before giving up — at which point the caller falls
- * back to the regex parser rather than marking the upload failed.
+ * back to the regex parser rather than marking the upload failed. The model
+ * call goes through the shared `LlmProvider` (Phase 6), so Anthropic uses the
+ * official SDK and OpenAI the chat-completions API.
  */
 export class LlmResumeParser implements ResumeParser {
   readonly name = 'llm' as const;
 
-  constructor(
-    private readonly config: AiConfig,
-    private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+  constructor(private readonly provider: LlmProvider) {}
 
   async parse(input: ResumeParseInput): Promise<ResumeParseOutput> {
     let lastError: unknown;
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const raw = await this.callModel(input.text, attempt > 0);
-        const parsed = parsedResumeSchema.parse(JSON.parse(raw));
+        const completion = await this.provider.complete({
+          system: `${SYSTEM_PROMPT} ${UNTRUSTED_DATA_RULE}`,
+          prompt:
+            `Return exactly this shape:\n${JSON_SHAPE}\n\n${untrustedBlock('resume', input.text, 24_000)}` +
+            (attempt > 0 ? '\n\nYour previous reply was not valid JSON. Reply with JSON only.' : ''),
+          json: true,
+          maxTokens: 8000,
+        });
+        const parsed = parsedResumeSchema.parse(parseJsonAnswer(completion.text));
         return { data: parsed, confidence: 0.9, parserUsed: 'llm' };
       } catch (error) {
         lastError = error;
@@ -173,78 +183,14 @@ export class LlmResumeParser implements ResumeParser {
       ? lastError
       : new Error('The language model did not return usable JSON.');
   }
-
-  private async callModel(text: string, strictRetry: boolean): Promise<string> {
-    const prompt = `${SYSTEM_PROMPT}\n\nReturn exactly this shape:\n${JSON_SHAPE}\n\nResume:\n"""\n${text.slice(0, 24_000)}\n"""`;
-    const retryNote = strictRetry
-      ? '\n\nYour previous reply was not valid JSON. Reply with JSON only.'
-      : '';
-
-    if (this.config.provider === 'anthropic') {
-      return this.callAnthropic(prompt + retryNote);
-    }
-    return this.callOpenAi(prompt + retryNote);
-  }
-
-  private async callOpenAi(prompt: string): Promise<string> {
-    const response = await this.fetchImpl(`${this.config.baseUrl.replace(/\/$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${this.config.apiKey ?? ''}`,
-      },
-      body: JSON.stringify({
-        model: this.config.model,
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: prompt },
-        ],
-      }),
-    });
-
-    if (!response.ok) throw new Error(`LLM request failed with status ${response.status}`);
-    const payload = (await response.json()) as { choices?: { message?: { content?: string } }[] };
-    const content = payload.choices?.[0]?.message?.content;
-    if (!content) throw new Error('LLM response contained no content');
-    return content;
-  }
-
-  private async callAnthropic(prompt: string): Promise<string> {
-    const response = await this.fetchImpl(`${this.config.baseUrl.replace(/\/$/, '')}/messages`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': this.config.apiKey ?? '',
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: this.config.model,
-        max_tokens: 4096,
-        temperature: 0,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-    });
-
-    if (!response.ok) throw new Error(`LLM request failed with status ${response.status}`);
-    const payload = (await response.json()) as { content?: { text?: string }[] };
-    const content = payload.content?.[0]?.text;
-    if (!content) throw new Error('LLM response contained no content');
-    return content;
-  }
 }
 
 /** Picks the parser for a request: explicit choice wins, `auto` reads config. */
 export function selectResumeParser(choice: ResumeParserChoice, ai: AiConfig): ResumeParser {
   const regex = new RegexResumeParser();
-
   if (choice === 'regex') return regex;
-  if (choice === 'llm') return ai.apiKey ? new LlmResumeParser(ai) : regex;
-
-  const llmConfigured =
-    (ai.provider === 'openai' || ai.provider === 'anthropic') && Boolean(ai.apiKey);
-  return llmConfigured ? new LlmResumeParser(ai) : regex;
+  const provider = createLlmProvider(ai);
+  return provider ? new LlmResumeParser(provider) : regex;
 }
 
 // ---------------------------------------------------------------------------

@@ -46,6 +46,8 @@ export const tenantSettingsSchema = z.object({
   defaultBurdenPercent: z.coerce.number().min(0).max(100).default(0),
   /** Track email opens and clicks (pixel + link redirect) and add an unsubscribe link. */
   emailTracking: z.boolean().default(false),
+  /** AI features (Phase 6). Missing on older rows = on. */
+  aiEnabled: z.boolean().default(true),
 });
 export type TenantSettingsInput = z.input<typeof tenantSettingsSchema>;
 export type TenantSettings = z.infer<typeof tenantSettingsSchema>;

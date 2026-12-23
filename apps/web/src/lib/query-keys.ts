@@ -66,6 +66,12 @@ export const queryKeys = {
     detail: ['workspace', 'detail'] as const,
   },
 
+  ai: {
+    all: ['ai'] as const,
+    status: ['ai', 'status'] as const,
+    requests: (feature: string) => ['ai', 'requests', feature] as const,
+  },
+
   pipeline: {
     all: ['pipeline'] as const,
     stages: ['pipeline', 'stages'] as const,

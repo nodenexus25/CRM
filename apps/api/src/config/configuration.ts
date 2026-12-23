@@ -111,6 +111,13 @@ export interface AppConfig {
     apiKey?: string;
     model: string;
     baseUrl: string;
+    timeoutMs: number;
+    embeddings: {
+      provider: 'openai' | 'local';
+      apiKey?: string;
+      model: string;
+      baseUrl: string;
+    };
   };
 
   seed: { demoEmail: string; demoPassword: string };
@@ -301,12 +308,7 @@ export function configuration(): AppConfig {
       authLimit: Number(env.THROTTLE_AUTH_LIMIT ?? 10),
     },
 
-    ai: {
-      provider: (env.LLM_PROVIDER as AppConfig['ai']['provider']) ?? 'regex',
-      apiKey: env.LLM_API_KEY || undefined,
-      model: env.LLM_MODEL ?? 'gpt-4o-mini',
-      baseUrl: env.LLM_BASE_URL ?? 'https://api.openai.com/v1',
-    },
+    ai: resolveAiConfig(env),
 
     seed: {
       demoEmail: env.SEED_DEMO_EMAIL ?? 'admin@acme-demo.test',
@@ -368,4 +370,28 @@ export function parseFxRates(value: string): Record<string, number> {
     }
   }
   return rates;
+}
+
+/**
+ * AI provider settings. Model and base URL default per provider, so switching
+ * `LLM_PROVIDER` to `anthropic` does not inherit an OpenAI model name.
+ * Embeddings fall back to the LLM key when the LLM provider is OpenAI.
+ */
+export function resolveAiConfig(env: Record<string, string | undefined>): AppConfig['ai'] {
+  const provider = (env.LLM_PROVIDER as AppConfig['ai']['provider'] | undefined) ?? 'regex';
+  const anthropic = provider === 'anthropic';
+  const embeddingProvider = env.EMBEDDING_PROVIDER === 'openai' ? 'openai' : 'local';
+  return {
+    provider,
+    apiKey: env.LLM_API_KEY || undefined,
+    model: env.LLM_MODEL || (anthropic ? 'claude-opus-5-5' : 'gpt-4o-mini'),
+    baseUrl: env.LLM_BASE_URL || (anthropic ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'),
+    timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 60_000),
+    embeddings: {
+      provider: embeddingProvider,
+      apiKey: env.EMBEDDING_API_KEY || (provider === 'openai' ? env.LLM_API_KEY || undefined : undefined),
+      model: env.EMBEDDING_MODEL || (embeddingProvider === 'openai' ? 'text-embedding-3-small' : 'local-hash-v1'),
+      baseUrl: env.EMBEDDING_BASE_URL || 'https://api.openai.com/v1',
+    },
+  };
 }

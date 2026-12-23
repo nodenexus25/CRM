@@ -759,6 +759,7 @@ model Tenant {
   deletedAt DateTime?
 
   users                   User[]
+  aiRequests              AiRequest[]
   roles                   Role[]
   rolePermissions         RolePermission[]
   userRoles               UserRole[]
@@ -918,6 +919,7 @@ model User {
   reportSchedules       ReportSchedule[]       @relation("ReportScheduleOwner")
   supportTickets        SupportTicket[]        @relation("SupportTicketCreatedBy")
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
+  aiRequests            AiRequest[]            @relation("AiRequestUser")
   twoFactor             UserTwoFactor?
   trustedDevices        TrustedDevice[]
   /// Set by a password change/reset; with a tenant max age, forces a change.
@@ -2793,6 +2795,42 @@ model AuditLog {
 // -----------------------------------------------------------------------------
 // AI (Phase 6) — table exists from Phase 1 so pgvector is wired up
 // -----------------------------------------------------------------------------
+
+/// One row per AI call (Phase 6 / Module 0): what ran, who asked, what it cost.
+/// `mode = heuristic` rows are the offline fallback and carry no credits.
+model AiRequest {
+  id       String  @id @default(cuid())
+  tenantId String
+  userId   String?
+
+  /// `AiFeature` from `@talentflow/types`.
+  feature  String
+  /// `ai` | `heuristic`
+  mode     String
+  /// `anthropic` | `openai` | `heuristic`
+  provider String
+  model    String?
+  /// `ok` | `error`
+  status   String  @default("ok")
+  error    String?
+
+  inputTokens  Int @default(0)
+  outputTokens Int @default(0)
+  credits      Int @default(0)
+  latencyMs    Int @default(0)
+
+  entityType String?
+  entityId   String?
+
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?  @relation("AiRequestUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, feature, createdAt])
+  @@map("ai_requests")
+}
 
 model CandidateEmbedding {
   id       String @id @default(cuid())

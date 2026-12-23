@@ -43,6 +43,7 @@ import { BillingModule } from '@/modules/billing/billing.module';
 import { OnboardingModule } from '@/modules/onboarding/onboarding.module';
 import { ComplianceModule } from '@/modules/compliance/compliance.module';
 import { MarketingModule } from '@/modules/marketing/marketing.module';
+import { AiModule } from '@/modules/ai/ai.module';
 import { PlatformModule } from '@/modules/platform/platform.module';
 import { SecurityModule } from '@/modules/security/security.module';
 import { EntitlementsModule } from '@/modules/entitlements/entitlements.module';
@@ -151,6 +152,7 @@ import { pinoOptions } from '@/runtime/logging';
     ComplianceModule,
     PlatformModule,
     MarketingModule,
+    AiModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },
