@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CopyPlus, FileSpreadsheet, FileUp, Flame, LayoutGrid, MapPin, Plus, Search, ShieldOff, Table2, Users } from 'lucide-react';
+import { CopyPlus, FileSpreadsheet, FileUp, Flame, LayoutGrid, MapPin, Plus, Search, ShieldOff, Sparkles, Table2, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useDeferredValue, useEffect, useState } from 'react';
@@ -32,6 +32,7 @@ import {
   type CandidateFilters as CandidateFiltersState,
 } from '@/components/candidates/candidate-filters';
 import { FindDuplicatesDialog } from '@/components/candidates/find-duplicates-dialog';
+import { SemanticSearchDialog } from '@/components/matching/semantic-search-dialog';
 import { MergeCandidatesDialog } from '@/components/candidates/merge-candidates-dialog';
 import { ImportWizardDialog } from '@/components/imports/import-wizard-dialog';
 import { ResumeReviewDialog } from '@/components/resumes/resume-review-dialog';
@@ -129,6 +130,7 @@ export default function CandidatesPage() {
   const [layout, setLayout] = useState<CandidateLayout>('table');
   const [mergeOpen, setMergeOpen] = useState(false);
   const [duplicatesOpen, setDuplicatesOpen] = useState(false);
+  const [aiSearchOpen, setAiSearchOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importResumeId, setImportResumeId] = useState<string | null>(null);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
@@ -137,6 +139,7 @@ export default function CandidatesPage() {
 
   const canRead = has('candidate:read_all') || has('candidate:read_own');
   const canCreate = has('candidate:create');
+  const canAiSearch = has('ai:use') && has('candidate:read_all');
   const canImport = has('candidate:import');
   const canMerge = has('candidate:merge');
   const canReadLists = has('list:read') || has('candidate:read_own');
@@ -450,6 +453,12 @@ export default function CandidatesPage() {
         description={`The searchable talent pool for ${tenant?.name ?? 'this workspace'} — profiles, skills, availability and ownership.`}
         actions={
           <>
+            {canAiSearch ? (
+              <Button variant="outline" size="sm" onClick={() => setAiSearchOpen(true)}>
+                <Sparkles className="size-4" aria-hidden="true" />
+                AI search
+              </Button>
+            ) : null}
             <Button variant="outline" size="sm" onClick={() => setDuplicatesOpen(true)}>
               <CopyPlus className="size-4" aria-hidden="true" />
               Find duplicates
@@ -756,6 +765,7 @@ export default function CandidatesPage() {
       />
 
       <FindDuplicatesDialog open={duplicatesOpen} onOpenChange={setDuplicatesOpen} />
+      {canAiSearch ? <SemanticSearchDialog open={aiSearchOpen} onOpenChange={setAiSearchOpen} /> : null}
 
       {canImport ? (
         <ImportWizardDialog

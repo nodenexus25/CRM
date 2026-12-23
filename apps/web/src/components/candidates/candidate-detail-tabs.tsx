@@ -68,6 +68,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { MatchPanel } from '@/components/matching/match-panel';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api-client';
@@ -1847,6 +1848,7 @@ const TABS = [
   { value: 'overview', label: 'Overview' },
   { value: 'resume', label: 'Résumé' },
   { value: 'jobs', label: 'Jobs' },
+  { value: 'matches', label: 'Matching jobs', needsMatching: true },
   { value: 'activity', label: 'Activity' },
   { value: 'notes', label: 'Notes' },
   { value: 'tasks', label: 'Tasks' },
@@ -1859,11 +1861,12 @@ export function CandidateDetailTabs({ candidate }: { candidate: CandidateDetail 
   const { has } = useSession();
   const canEdit = has('candidate:update');
   const canViewPii = has('candidate:view_pii');
+  const canMatch = has('ai:use') && has('candidate:read_all') && has('job:read_all');
 
   return (
     <Tabs defaultValue="overview" className="space-y-4">
       <TabsList className="h-auto flex-wrap">
-        {TABS.map((tab) => (
+        {TABS.filter((tab) => !('needsMatching' in tab) || canMatch).map((tab) => (
           <TabsTrigger key={tab.value} value={tab.value}>
             {tab.label}
           </TabsTrigger>
@@ -1881,6 +1884,12 @@ export function CandidateDetailTabs({ candidate }: { candidate: CandidateDetail 
       <TabsContent value="jobs">
         <JobsTab candidate={candidate} />
       </TabsContent>
+
+      {canMatch ? (
+        <TabsContent value="matches">
+          <MatchPanel mode="candidate" id={candidate.id} />
+        </TabsContent>
+      ) : null}
 
       <TabsContent value="activity">
         <ActivityTimeline entityType="CANDIDATE" entityId={candidate.id} />

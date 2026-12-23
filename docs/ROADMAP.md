@@ -147,10 +147,10 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` pending
 
 ## Phase 6 — AI & Integrations
 - [x] AI foundation: `LlmProvider` (Claude via the Anthropic SDK, OpenAI), embeddings, credits, request log, offline heuristics, Settings → AI
-- [ ] AI candidate→job matching with scores (pgvector embeddings)
+- [x] AI candidate→job matching with scores (pgvector embeddings)
 - [ ] AI job description generator
 - [ ] AI candidate summary
-- [ ] Semantic candidate search
+- [x] Semantic candidate search
 - [ ] Gmail / Outlook two-way sync
 - [ ] Google / Microsoft calendar sync
 - [ ] Job board publishing (LinkedIn, Indeed, Naukri, Dice)

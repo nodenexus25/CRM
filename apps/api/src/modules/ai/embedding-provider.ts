@@ -80,6 +80,15 @@ for (const entry of SKILL_DICTIONARY) {
   SKILL_ALIASES.set(squash(entry.name), canonical);
   for (const alias of entry.aliases) SKILL_ALIASES.set(squash(alias), canonical);
 }
+/** canonical token → display name ("skill:nodejs" → "Node.js"). */
+const SKILL_NAMES = new Map<string, string>();
+for (const entry of SKILL_DICTIONARY) SKILL_NAMES.set(`skill:${squash(entry.name)}`, entry.name);
+
+/** Human form of a token from `embeddingTokens`. */
+export function tokenLabel(token: string): string {
+  return SKILL_NAMES.get(token) ?? token.replace(/^skill:/, '');
+}
+
 /** Multi-word skill names and aliases, longest first, matched before splitting into words. */
 const PHRASES = [...SKILL_ALIASES.keys()].filter((key) => key.includes(' ')).sort((a, b) => b.length - a.length);
 

@@ -106,6 +106,16 @@ export class ErasureService {
       count('resumes', await tx.candidateResume.deleteMany({ where: byCandidate }));
       count('listMemberships', await tx.candidateListMember.deleteMany({ where: byCandidate }));
       count('embeddings', await tx.candidateEmbedding.deleteMany({ where: { entityId: candidateId } }));
+      count('matchRuns', await tx.matchRun.deleteMany({ where: entity }));
+      // A job's stored rankings name the candidate; drop them from those lists.
+      const scrubbedRuns = await tx.$executeRaw`
+        UPDATE "match_runs"
+        SET "results" = COALESCE(
+          (SELECT jsonb_agg(item) FROM jsonb_array_elements("results") AS item WHERE item->'candidate'->>'id' IS DISTINCT FROM ${candidateId}),
+          '[]'::jsonb)
+        WHERE "entityType" = 'JOB'
+          AND "results" @> jsonb_build_array(jsonb_build_object('candidate', jsonb_build_object('id', ${candidateId}::text)))`;
+      if (scrubbedRuns) result.jobRankingsScrubbed = scrubbedRuns;
       count('tags', await tx.tagLink.deleteMany({ where: entity }));
       count('customFieldValues', await tx.customFieldValue.deleteMany({ where: { recordId: candidateId } }));
       count('notes', await tx.note.deleteMany({ where: { OR: [byCandidate, entity] } }));

@@ -29,6 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
+import { MatchPanel } from '@/components/matching/match-panel';
 import { useSession } from '@/providers/session-provider';
 
 const STATUS_VARIANT: Record<JobStatus, BadgeProps['variant']> = {
@@ -53,6 +54,7 @@ export default function JobDetailPage() {
   const { has } = useSession();
 
   const canRead = has('job:read_all') || has('job:read_own');
+  const canMatch = has('ai:use') && has('candidate:read_all') && has('job:read_all');
 
   const job = useQuery({
     queryKey: queryKeys.jobs.detail(jobId),
@@ -153,6 +155,7 @@ export default function JobDetailPage() {
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
           <TabsTrigger value="notes">Notes</TabsTrigger>
+          {canMatch ? <TabsTrigger value="matches">Matches</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="pipeline">
@@ -170,6 +173,12 @@ export default function JobDetailPage() {
         <TabsContent value="notes">
           <NotesPanel entityType="JOB" entityId={record.id} />
         </TabsContent>
+
+        {canMatch ? (
+          <TabsContent value="matches">
+            <MatchPanel mode="job" id={record.id} />
+          </TabsContent>
+        ) : null}
       </Tabs>
     </div>
   );

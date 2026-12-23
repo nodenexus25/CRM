@@ -48,3 +48,4 @@ export * from './security';
 export * from './platform';
 export * from './leads';
 export * from './ai';
+export * from './matching';

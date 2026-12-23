@@ -40,6 +40,7 @@ const ROUTES: { path: string; cookie?: string }[] = [
   { path: '/admin/leads', cookie: 'tf_rt=warmup' },
   { path: '/admin/maintenance', cookie: 'tf_rt=warmup' },
   { path: '/settings/security-policy', cookie: 'tf_rt=warmup' },
+  { path: '/settings/ai', cookie: 'tf_rt=warmup' },
   { path: '/settings/data', cookie: 'tf_rt=warmup' },
   { path: '/security' },
   { path: '/w/acme-demo' },

@@ -72,6 +72,14 @@ export const queryKeys = {
     requests: (feature: string) => ['ai', 'requests', feature] as const,
   },
 
+  matching: {
+    all: ['matching'] as const,
+    job: (id: string) => ['matching', 'job', id] as const,
+    candidate: (id: string) => ['matching', 'candidate', id] as const,
+    search: (q: string) => ['matching', 'search', q] as const,
+    coverage: ['matching', 'coverage'] as const,
+  },
+
   pipeline: {
     all: ['pipeline'] as const,
     stages: ['pipeline', 'stages'] as const,

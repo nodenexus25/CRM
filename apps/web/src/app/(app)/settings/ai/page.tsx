@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Cpu, ShieldCheck, Sparkles } from 'lucide-react';
+import { Cpu, DatabaseZap, ShieldCheck, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -11,12 +11,14 @@ import {
   type AiFeature,
   type AiRequestItem,
   type AiStatusView,
+  type EmbeddingCoverage,
   type Paginated,
   type TenantDetail,
 } from '@talentflow/types';
 
 import { PageHeader } from '@/components/shell/page-header';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Label } from '@/components/ui/label';
@@ -49,6 +51,17 @@ export default function AiSettingsPage() {
     queryFn: () =>
       api.get<Paginated<AiRequestItem>>('/ai/requests', { query: { pageSize: 25, ...(feature === 'all' ? {} : { feature }) } }),
     enabled: canManage,
+  });
+
+  const coverage = useQuery({
+    queryKey: queryKeys.matching.coverage,
+    queryFn: () => api.get<EmbeddingCoverage>('/matching/coverage'),
+    enabled: has('ai:use'),
+  });
+  const backfill = useMutation({
+    mutationFn: () => api.post<{ queued: true }>('/matching/backfill', {}),
+    onSuccess: () => toast.success('Embedding started. Matching uses new records as they finish.'),
+    onError: (error) => toast.error(describeApiError(error)),
   });
 
   const toggle = useMutation({
@@ -175,6 +188,42 @@ export default function AiSettingsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {coverage.data ? (
+        <Card>
+          <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <DatabaseZap className="h-4 w-4" aria-hidden /> Matching index
+              </CardTitle>
+              <CardDescription>Candidates and jobs are indexed for matching and AI search a few minutes after they change.</CardDescription>
+            </div>
+            {canManage ? (
+              <Button size="sm" variant="outline" disabled={backfill.isPending || !view?.workspaceEnabled} onClick={() => backfill.mutate()}>
+                Index everything now
+              </Button>
+            ) : null}
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-3 text-sm">
+            <div>
+              <p className="text-xs uppercase text-muted-foreground">Candidates</p>
+              <p className="mt-1 font-medium tabular-nums" data-testid="coverage-candidates">
+                {coverage.data.candidates.embedded.toLocaleString()} of {coverage.data.candidates.total.toLocaleString()}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs uppercase text-muted-foreground">Open and draft jobs</p>
+              <p className="mt-1 font-medium tabular-nums">
+                {coverage.data.jobs.embedded.toLocaleString()} of {coverage.data.jobs.total.toLocaleString()}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs uppercase text-muted-foreground">Model</p>
+              <p className="mt-1 font-medium">{coverage.data.model}</p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {canManage ? (
         <Card>

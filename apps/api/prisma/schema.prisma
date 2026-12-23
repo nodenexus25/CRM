@@ -760,6 +760,7 @@ model Tenant {
 
   users                   User[]
   aiRequests              AiRequest[]
+  matchRuns               MatchRun[]
   roles                   Role[]
   rolePermissions         RolePermission[]
   userRoles               UserRole[]
@@ -920,6 +921,7 @@ model User {
   supportTickets        SupportTicket[]        @relation("SupportTicketCreatedBy")
   supportTicketMessages SupportTicketMessage[] @relation("SupportTicketMessageAuthor")
   aiRequests            AiRequest[]            @relation("AiRequestUser")
+  matchRuns             MatchRun[]             @relation("MatchRunCreatedBy")
   twoFactor             UserTwoFactor?
   trustedDevices        TrustedDevice[]
   /// Set by a password change/reset; with a tenant max age, forces a change.
@@ -2840,11 +2842,14 @@ model CandidateEmbedding {
   entityType String @default("CANDIDATE")
   entityId   String
 
-  content    String                       @db.Text
-  model      String
-  dimensions Int                          @default(1536)
+  content     String                       @db.Text
+  /// sha256 of `content` + model: an unchanged document is never re-embedded.
+  contentHash String?
+  model       String
+  dimensions  Int                          @default(1536)
   /// Populated via raw SQL; Prisma does not model the `vector` type natively.
-  embedding  Unsupported("vector(1536)")?
+  /// HNSW index (cosine) created in `phase6_matching`.
+  embedding   Unsupported("vector(1536)")?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2854,6 +2859,31 @@ model CandidateEmbedding {
   @@unique([tenantId, entityType, entityId])
   @@index([tenantId, entityType])
   @@map("candidate_embeddings")
+}
+
+/// The latest match runs for a job (candidates) or a candidate (jobs). Kept so
+/// a recruiter sees when a ranking was made and does not pay again to reopen it.
+model MatchRun {
+  id          String  @id @default(cuid())
+  tenantId    String
+  /// `JOB` (ranked candidates) | `CANDIDATE` (ranked jobs)
+  entityType  String
+  entityId    String
+  /// `MatchResultItem[]`
+  results     Json    @default("[]")
+  /// `AiProvenance`
+  provenance  Json    @default("{}")
+  considered  Int     @default(0)
+  usedVectors Boolean @default(false)
+
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("MatchRunCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, entityType, entityId, createdAt])
+  @@map("match_runs")
 }
 
 /// A custom dashboard. System dashboards are defined in code
